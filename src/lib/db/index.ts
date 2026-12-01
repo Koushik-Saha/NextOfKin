@@ -3,7 +3,9 @@ import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "@/db/schema";
 
-type Db = NodePgDatabase<typeof schema>;
+export type Db = NodePgDatabase<typeof schema>;
+/** A connection or an open transaction, for functions that must work in both. */
+export type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 // Cached on globalThis so dev hot reloads reuse one pool instead of leaking connections.
 const cache = globalThis as typeof globalThis & { nextOfKinDb?: Db };

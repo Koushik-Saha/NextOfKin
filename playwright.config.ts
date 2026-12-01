@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
+import { PORT } from "./tests/e2e/env";
 
 // A dedicated port, so tests never run against some other app on 3000.
-const PORT = 3100;
 const baseURL = `http://localhost:${PORT}`;
 
 export default defineConfig({
@@ -14,8 +14,10 @@ export default defineConfig({
     channel: process.env.PLAYWRIGHT_CHANNEL,
   },
   webServer: {
-    command: `npm run dev -- --port ${PORT}`,
+    command: "npx tsx tests/e2e/server.ts",
     url: baseURL,
     reuseExistingServer: false,
+    // Lets the server remove its throwaway database before it exits.
+    gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
   },
 });
