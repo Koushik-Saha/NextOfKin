@@ -1,1 +1,76 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Public Sans", Inter, -apple-system, "Segoe UI", sans-serif;
+
+  --color-ink: #1B2420;
+  --color-ink-2: #46544C;
+  --color-muted: #54655B;
+
+  --color-primary: #0B6355;
+  --color-primary-dark: #09594D;
+  --color-primary-900: #07332C;
+  --color-primary-bg: #E2EFEB;
+
+  --color-call: #166B3A;
+  --color-call-bg: #E4F2E8;
+  --color-success-text: #14532D;
+  --color-warning-bg: #FAEEDA;
+  --color-warning-text: #7C4A03;
+  --color-warning-solid: #B45309;
+  --color-alert: #B3261E;
+  --color-alert-bg: #FDECEA;
+  --color-alert-text: #7A1210;
+  --color-danger: #A61C1C;
+
+  --color-bg: #FBF8F3;
+  --color-card: #FFFFFF;
+  --color-panel: #F1EFE9;
+  --color-border: #DDD8CF;
+  --color-border-strong: #C9C2B4;
+  --color-avatar-bg: #F6E7D7;
+  --color-avatar-text: #8A5A2B;
+  --color-accent: #B45A28;
+  --color-disabled-text: #9AA79F;
+
+  --radius-input: 10px;
+  --radius-button: 12px;
+  --radius-card: 12px;
+  --radius-card-lg: 16px;
+  --radius-senior: 20px;
+
+  --shadow-card: 0 1px 2px rgba(27, 36, 32, 0.07);
+  --shadow-raised: 0 3px 6px rgba(27, 36, 32, 0.10);
+}
+
+/* Tokens that docs/tokens.css has and the Tailwind snippet leaves out. They stay out of @theme so
+   Tailwind's own rounded-full keeps working. Use them as rounded-(--radius-full), min-h-(--target-senior). */
+:root {
+  --radius-full: 999px;
+  --target-child: 48px;
+  --target-call-row: 60px;
+  --target-senior: 56px;
+  --target-senior-primary: 132px;
+}
+
+/* Type scale from docs/design-system.md, in rem (16px base) so a reader's browser font size applies. */
+@utility type-display { font-size: 1.75rem; line-height: 2.25rem; font-weight: 700; }
+@utility type-h1 { font-size: 1.5rem; line-height: 1.875rem; font-weight: 700; }
+@utility type-h2 { font-size: 1.25rem; line-height: 1.625rem; font-weight: 700; }
+@utility type-h3 { font-size: 1.0625rem; line-height: 1.5rem; font-weight: 700; }
+@utility type-body-lg { font-size: 1.0625rem; line-height: 1.5625rem; }
+@utility type-body { font-size: 1rem; line-height: 1.5rem; }
+@utility type-body-sm { font-size: 0.9375rem; line-height: 1.375rem; }
+@utility type-banner { font-size: 0.875rem; line-height: 1.25rem; }
+@utility type-caption { font-size: 0.8125rem; line-height: 1.125rem; }
+@utility type-micro { font-size: 0.75rem; line-height: 1rem; }
+@utility type-label { font-size: 0.75rem; line-height: 1rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+@utility type-senior-greeting { font-size: 2rem; line-height: 2.5rem; font-weight: 700; }
+@utility type-senior-body { font-size: 1.5rem; line-height: 2.125rem; }
+@utility type-senior-ok { font-size: 2.5rem; line-height: 3rem; font-weight: 700; }
+@utility type-senior-action { font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; }
+@utility type-senior-support { font-size: 1.25rem; line-height: 1.75rem; }
+
+/* Real interaction states, plus a data-force hook so /dev/ui can show them standing still. */
+@custom-variant pressed (&:active, [data-force="pressed"] &);
+@custom-variant focused (&:focus, [data-force="focused"] &);

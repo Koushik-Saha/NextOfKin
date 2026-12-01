@@ -7,3 +7,4 @@ next-env.d.ts
 src/db/migrations
 docs
 CLAUDE.md
+src/app/globals.css
