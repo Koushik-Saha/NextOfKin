@@ -1,14 +1,15 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { startScratchDb } from "../support/scratch-db";
-import { OUTBOX, PORT } from "./env";
+import { DB_FILE, OUTBOX, PORT, SMS_OUTBOX } from "./env";
 
 // Starts `next dev` on a throwaway database with emails going to a folder. Every value is set
 // explicitly, because values in the environment win over .env: nothing real can be reached.
 async function main() {
-  rmSync(OUTBOX, { recursive: true, force: true });
+  for (const folder of [OUTBOX, SMS_OUTBOX]) rmSync(folder, { recursive: true, force: true });
   const db = await startScratchDb();
+  writeFileSync(DB_FILE, db.url);
   const next = spawn("npx", ["next", "dev", "--port", String(PORT)], {
     stdio: "inherit",
     env: {
@@ -18,9 +19,11 @@ async function main() {
       SESSION_SECRET: randomBytes(32).toString("hex"),
       MAGIC_LINK_SECRET: randomBytes(32).toString("hex"),
       EMAIL_OUTBOX_DIR: OUTBOX,
+      SMS_OUTBOX_DIR: SMS_OUTBOX,
       RESEND_API_KEY: "",
       TWILIO_ACCOUNT_SID: "",
       TWILIO_AUTH_TOKEN: "",
+      TWILIO_FROM_NUMBER: "",
       AWS_ACCESS_KEY_ID: "",
       AWS_SECRET_ACCESS_KEY: "",
     },
@@ -31,6 +34,7 @@ async function main() {
     stopping = true;
     next.kill("SIGTERM");
     await db.stop();
+    rmSync(DB_FILE, { force: true });
     process.exit(code);
   };
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void stop(0));

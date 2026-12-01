@@ -1,14 +1,10 @@
 import { z } from "zod";
+import { clientIp } from "@/lib/auth/http";
 import { emailSchema } from "@/lib/validation/email";
 import { requestMagicLink } from "@/server/auth";
 
 const bodySchema = z.object({ email: emailSchema, next: z.string().optional() });
 const headers = { "Cache-Control": "no-store" };
-
-/** The last hop is the one our own host added; earlier entries can be written by the caller. */
-function clientIp(request: Request): string | null {
-  return request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || null;
-}
 
 export async function POST(request: Request) {
   const body = bodySchema.safeParse(await request.json().catch(() => null));

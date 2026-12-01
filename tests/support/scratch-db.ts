@@ -48,30 +48,57 @@ async function startServer(): Promise<{ url: string; stop: () => void }> {
   };
 }
 
+const PREFIX = "nok_scratch_";
+
+async function onServer(url: string, statement: string): Promise<{ datname: string }[]> {
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  return client
+    .query<{ datname: string }>(statement)
+    .then((result) => result.rows)
+    .finally(() => client.end());
+}
+
+const withDatabase = (url: string, name: string) =>
+  Object.assign(new URL(url), { pathname: `/${name}` }).toString();
+
 /** A new, empty database with every migration applied. It never looks at DATABASE_URL or .env. */
 export async function startScratchDb(): Promise<ScratchDb> {
   const server = await startServer();
-  const name = `nok_scratch_${randomBytes(6).toString("hex")}`;
-  const admin = async (statement: string) => {
-    const client = new Client({ connectionString: server.url });
-    await client.connect();
-    await client.query(statement).finally(() => client.end());
-  };
-  await admin(`create database ${name}`);
-  const url = new URL(server.url);
-  url.pathname = `/${name}`;
-
-  const client = new Client({ connectionString: url.toString() });
-  await client.connect();
-  await migrate(drizzle(client), { migrationsFolder: "src/db/migrations" }).finally(() =>
-    client.end(),
-  );
-
-  return {
-    url: url.toString(),
-    stop: async () => {
-      await admin(`drop database if exists ${name} with (force)`);
+  const name = PREFIX + randomBytes(6).toString("hex");
+  const stop = async () => {
+    try {
+      // Copies are named after the original, so this removes them too.
+      const all = await onServer(
+        server.url,
+        `select datname from pg_database where datname like '${name}%'`,
+      );
+      for (const { datname } of all)
+        await onServer(server.url, `drop database ${datname} with (force)`);
+    } finally {
       server.stop();
-    },
+    }
   };
+  try {
+    await onServer(server.url, `create database ${name}`);
+    const url = withDatabase(server.url, name);
+    const client = new Client({ connectionString: url });
+    await client.connect();
+    await migrate(drizzle(client), { migrationsFolder: "src/db/migrations" }).finally(() =>
+      client.end(),
+    );
+    return { url, stop };
+  } catch (error) {
+    // A failing migration must not leave a server running.
+    await stop();
+    throw error;
+  }
+}
+
+/** A private copy, so test files running side by side can never see or disturb each other's data. */
+export async function copyScratchDb(url: string): Promise<string> {
+  const original = new URL(url).pathname.slice(1);
+  const copy = `${original}_${randomBytes(4).toString("hex")}`;
+  await onServer(withDatabase(url, "postgres"), `create database ${copy} template ${original}`);
+  return withDatabase(url, copy);
 }

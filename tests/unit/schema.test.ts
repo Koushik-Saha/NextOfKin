@@ -32,7 +32,14 @@ const SPEC_TABLES = [
   "subscriptions",
   "removal_requests",
 ];
-const EXTRA_TABLES = ["magic_link_tokens", "sessions", "rate_limit_events", "push_subscriptions"];
+const EXTRA_TABLES = [
+  "magic_link_tokens",
+  "sessions",
+  "rate_limit_events",
+  "push_subscriptions",
+  "retired_senior_links",
+  "phone_otps",
+];
 
 type Rows = Record<string, string>[];
 const query = async (text: string, on = db) => (await on.execute(sql.raw(text))).rows as Rows;
@@ -121,7 +128,7 @@ async function newFamily(on = db) {
 }
 
 describe("migrations", () => {
-  it("apply to an empty database and create all 17 spec tables plus the 4 approved extras", async () => {
+  it("apply to an empty database and create all 17 spec tables plus the 6 extras", async () => {
     await onEmptyDatabase(async (on) => {
       expect(await tables(on)).toEqual([]);
       await migrate(on, { migrationsFolder: MIGRATIONS });
@@ -202,6 +209,7 @@ describe("conventions", () => {
       "magic_link_tokens.token_hash",
       "memberships.invite_token_hash",
       "memberships.link_token_hash",
+      "retired_senior_links.token_hash",
       "share_links.token_hash",
     ]);
   });
@@ -269,6 +277,8 @@ describe("spec additions", () => {
       alert_channel: "push sms email",
       alert_status: "queued sent failed",
       removal_status: "pending done dismissed",
+      session_kind: "user senior",
+      senior_door: "link otp",
     });
   });
 
@@ -412,6 +422,26 @@ describe("rules the database enforces", () => {
       .values({ circleId: circle.id, role: "admin" })
       .returning();
     expect(row.status).toBe("invited");
+  });
+
+  it("a session is a person or a senior, never both and never neither", async () => {
+    const { user, senior } = await newFamily();
+    const expiresAt = new Date();
+    const add = (row: object) => refusal(db.insert(s.sessions).values({ expiresAt, ...row }));
+    const door = { membershipId: senior.id, door: "link" as const, doorHash: "h" };
+    expect(await add({ kind: "user", userId: user.id })).toBe("accepted");
+    expect(await add({ kind: "senior", ...door })).toBe("accepted");
+    for (const bad of [
+      { kind: "user" },
+      { kind: "senior" },
+      { kind: "user", userId: user.id, ...door },
+      { kind: "user", userId: user.id, membershipId: senior.id },
+      { kind: "senior", userId: user.id, ...door },
+      { kind: "senior", membershipId: senior.id, door: "link" },
+      { kind: "senior", door: "link", doorHash: "h" },
+    ]) {
+      expect(await add(bad), JSON.stringify(bad)).toBe("sessions_one_kind");
+    }
   });
 
   it("a personal link belongs to one senior", async () => {

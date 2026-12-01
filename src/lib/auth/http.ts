@@ -19,3 +19,8 @@ export function guarded<Args extends unknown[]>(handler: (...args: Args) => Prom
     }
   };
 }
+
+/** The last hop is the one our own host added; earlier entries can be written by the caller. */
+export function clientIp(request: Request): string | null {
+  return request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || null;
+}

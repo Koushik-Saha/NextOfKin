@@ -64,6 +64,8 @@ export const checkinResolution = pgEnum("checkin_resolution", [
 ]);
 export const alertChannel = pgEnum("alert_channel", ["push", "sms", "email"]);
 export const alertStatus = pgEnum("alert_status", ["queued", "sent", "failed"]);
+export const sessionKind = pgEnum("session_kind", ["user", "senior"]);
+export const seniorDoor = pgEnum("senior_door", ["link", "otp"]);
 export const removalStatus = pgEnum("removal_status", ["pending", "done", "dismissed"]);
 
 export const users = pgTable("users", {
@@ -384,18 +386,65 @@ export const magicLinkTokens = pgTable(
   (t) => [index().on(t.email)],
 );
 
+/** A session is either a person with an account or a senior, never both: the database enforces it. */
 export const sessions = pgTable(
   "sessions",
   {
     id: id(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    kind: sessionKind("kind").notNull().default("user"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    membershipId: uuid("membership_id").references(() => memberships.id, { onDelete: "cascade" }),
+    /** Which way the senior came in, and the hash of that exact link or phone number. */
+    door: seniorDoor("door"),
+    doorHash: text("door_hash"),
     expiresAt: instant("expires_at").notNull(),
     revokedAt: instant("revoked_at"),
     ...timestamps(),
   },
-  (t) => [index().on(t.userId)],
+  (t) => [
+    index().on(t.userId),
+    index().on(t.membershipId),
+    check(
+      "sessions_one_kind",
+      sql`(${t.kind} = 'user' and ${t.userId} is not null and num_nonnulls(${t.membershipId}, ${t.door}, ${t.doorHash}) = 0)
+        or (${t.kind} = 'senior' and ${t.userId} is null and num_nonnulls(${t.membershipId}, ${t.door}, ${t.doorHash}) = 3)`,
+    ),
+  ],
+);
+
+/** Old personal links, so someone holding one is told whom to call instead of hitting a dead end. */
+export const retiredSeniorLinks = pgTable(
+  "retired_senior_links",
+  {
+    id: id(),
+    membershipId: uuid("membership_id")
+      .notNull()
+      .references(() => memberships.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    ...timestamps(),
+  },
+  (t) => [index().on(t.membershipId)],
+);
+
+/**
+ * One row per phone number that was ever typed in, matched or not, so both behave the same. Holds
+ * keyed hashes only: no phone number and no code.
+ */
+export const phoneOtps = pgTable(
+  "phone_otps",
+  {
+    id: id(),
+    phoneHash: text("phone_hash").notNull().unique(),
+    /** Empty when the number matches nobody. */
+    membershipId: uuid("membership_id").references(() => memberships.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash"),
+    expiresAt: instant("expires_at"),
+    attempts: integer("attempts").notNull().default(0),
+    lastAttemptAt: instant("last_attempt_at"),
+    lockedUntil: instant("locked_until"),
+    ...timestamps(),
+  },
+  (t) => [index().on(t.membershipId), index().on(t.updatedAt)],
 );
 
 /** One row per counted request. Keys are keyed hashes, so no email or IP address is stored here. */
