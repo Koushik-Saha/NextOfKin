@@ -13,7 +13,10 @@ type ListRowProps = {
   /** Tint pill on the right, e.g. "Edit". Replaces the chevron. */
   tag?: string;
   size?: ListRowSize;
-  /** Inactive rows are dimmed and labeled, never hidden. */
+  /**
+   * Inactive rows are dimmed and labeled, never hidden. The title is `muted` (6.2:1), not the design
+   * doc's disabled gray (2.5:1): a medicine name must stay readable. Owner decision, 2026-12-01.
+   */
   inactive?: boolean;
   href?: string;
   onClick?: () => void;
@@ -55,9 +58,7 @@ export function ListRow({
         </span>
       )}
       <span className="min-w-0 flex-1">
-        <span className={cx("type-body block font-bold", inactive && "text-disabled-text")}>
-          {title}
-        </span>
+        <span className={cx("type-body block font-bold", inactive && "text-muted")}>{title}</span>
         {sub && <span className="type-caption block text-muted">{sub}</span>}
       </span>
       {inactive && <Pill look="bg-panel text-ink-2">Inactive</Pill>}

@@ -23,8 +23,10 @@ export function ProgressSteps({ steps, current, onGoTo }: ProgressStepsProps) {
           const step = index + 1;
           const bar = cx(
             "block h-1.5 w-full rounded-[3px]",
-            step <= current ? "bg-primary" : "bg-panel",
+            step <= current ? "bg-primary" : "bg-border-strong",
           );
+          // Future steps use border-strong: the doc's panel is almost invisible on the page background.
+          // Owner decision, 2026-12-01.
           // The bar is 6px; its 48px box is the touch target.
           const box = "flex min-h-(--target-child) w-full items-center";
           return (

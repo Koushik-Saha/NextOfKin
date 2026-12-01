@@ -23,6 +23,10 @@ next-env.d.ts
 /*.penpot
 /.claude/
 
+# docs are private (owner decision, 2026-12-01)
+/docs/*
+!/docs/.gitkeep
+
 # misc
 .DS_Store
 *.log

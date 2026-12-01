@@ -227,7 +227,8 @@ describe("ListRow", () => {
   it("inactive rows stay visible and say so in words", () => {
     const row = <ListRow title="Ibuprofen" inactive />;
     expect(text(row)).toBe("Ibuprofen Inactive");
-    expect(html(row)).toContain("text-disabled-text");
+    expect(html(row)).toContain("text-muted");
+    expect(html(row)).not.toContain("text-disabled-text");
   });
 
   it("only shows a chevron when it can be tapped", () => {
@@ -287,7 +288,7 @@ describe("ProgressSteps", () => {
     expect(text(element)).toContain("Step 3 of 5 — Meds 60%");
     expect(markup.match(/<button/g)).toHaveLength(2);
     expect(markup.match(/bg-primary"/g)).toHaveLength(3);
-    expect(markup.match(/bg-panel"/g)).toHaveLength(2);
+    expect(markup.match(/bg-border-strong"/g)).toHaveLength(2);
   });
 
   it("has nothing to tap on step 1", () => {
