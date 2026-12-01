@@ -61,6 +61,7 @@ test("heights match the docs", async ({ page }) => {
   expect(await height(`${state("Field", "compact")} input`)).toBe(48);
   expect(await height(`${state("Field", "senior")} input`)).toBe(56);
   expect(await height("[data-component=StatusChip] span")).toBe(28);
+  expect(await height(`${state("Btn", "hero · senior")} button`)).toBe(60);
   expect(await height("[data-component=ShareSheet] li button")).toBe(56);
   expect(await height("[data-component=PhotoSlot] button")).toBe(84);
   const rows = page.locator("[data-component=ListRow] > *:not(h2)");
@@ -153,4 +154,70 @@ test("skeletons swap in place with no layout jump", async ({ page }) => {
   await page.getByRole("button", { name: "Show content" }).click();
   await expect(swaps.first()).toContainText("Pharmacy");
   expect(await heights()).toEqual(before);
+});
+
+test("shows every state, including the hard-to-reach ones", async ({ page }) => {
+  const expected: Record<string, string[]> = {
+    Btn: [
+      ...["primary", "call", "alert-solid", "secondary", "danger"].flatMap((variant) =>
+        [
+          "",
+          " · pressed",
+          " · loading",
+          " · senior",
+          " · senior · pressed",
+          " · senior · loading",
+        ].map((suffix) => variant + suffix),
+      ),
+      "disabled",
+      "disabled · senior",
+      "hero (60px)",
+      "hero · senior",
+    ],
+    Field: [
+      "default",
+      "focused",
+      "with hint",
+      "error",
+      "error · focused",
+      "compact",
+      "senior",
+      "senior · focused",
+      "senior · error",
+    ],
+    Banner: [
+      "alert, unresolved",
+      "alert, solid action",
+      "alert, actions pressed",
+      "alert, resolved",
+    ],
+    CardSection: [
+      "allergies",
+      "allergies, none recorded",
+      "default, with a missing value",
+      "identity",
+    ],
+    Dialog: [
+      "confirm-destructive",
+      "confirm-destructive · loading",
+      "typed-confirm",
+      "typed-confirm · unlocked",
+      "typed-confirm · loading",
+      "senior",
+      "senior · loading",
+    ],
+    ProgressSteps: ["interactive", "first step", "last step"],
+    ShareSheet: ["active link", "rows pressed"],
+  };
+  for (const [component, states] of Object.entries(expected)) {
+    const shown = await page
+      .locator(`[data-component=${component}] [data-state]`)
+      .evaluateAll((all) => all.map((e) => e.getAttribute("data-state")));
+    expect(shown).toEqual(expect.arrayContaining(states));
+  }
+  const action = (state: string) =>
+    page.locator(`[data-component=Dialog] [data-state="${state}"]`).getByRole("button").last();
+  await expect(action("typed-confirm")).toBeDisabled();
+  await expect(action("typed-confirm · unlocked")).toBeEnabled();
+  await expect(action("typed-confirm · loading")).toHaveText("Working…");
 });

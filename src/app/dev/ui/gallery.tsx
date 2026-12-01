@@ -1,7 +1,7 @@
 "use client";
 
 import { FileText, Pill, Shield, Users } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Btn } from "@/components/ui/Btn";
 import { AllergiesSection, CardSection } from "@/components/ui/CardSection";
@@ -82,10 +82,27 @@ function Buttons() {
           <State name={`${btn.variant} · senior`}>
             <Btn {...btn} surface="senior" />
           </State>
+          <State name={`${btn.variant} · senior · pressed`} force="pressed">
+            <Btn {...btn} surface="senior" />
+          </State>
+          <State name={`${btn.variant} · senior · loading`}>
+            <Btn {...btn} surface="senior" loading onClick={() => setTaps((n) => n + 1)} />
+          </State>
         </div>
       ))}
       <State name="disabled">
         <Btn variant="disabled" label="Save & continue" onClick={() => setTaps((n) => n + 1)} />
+      </State>
+      <State name="disabled · senior">
+        <Btn
+          variant="disabled"
+          surface="senior"
+          label="Send request"
+          onClick={() => setTaps((n) => n + 1)}
+        />
+      </State>
+      <State name="hero · senior">
+        <Btn hero surface="senior" label="Send request" />
       </State>
       <State name="hero (60px)">
         <Btn hero label="View Emergency Card" icon={<Shield />} />
@@ -93,14 +110,23 @@ function Buttons() {
       <State name="call link">
         <Btn variant="call" hero label="Call Sarah" href="tel:+12135550119" />
       </State>
-      <State name="senior · loading">
-        <Btn surface="senior" label="Send request" loading onClick={() => setTaps((n) => n + 1)} />
-      </State>
       <p className="type-micro text-muted">
         Taps that got through blocked buttons: <span data-testid="blocked-taps">{taps}</span>
       </p>
     </>
   );
+}
+
+/** Types into the real field, so DialogSheet needs no prop that could start it unlocked. */
+function TypeInto({ word, children }: { word: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const input = ref.current?.querySelector("input");
+    if (!input) return;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, word);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, [word]);
+  return <div ref={ref}>{children}</div>;
 }
 
 function Dialogs() {
@@ -140,6 +166,16 @@ function Dialogs() {
       </State>
       <State name="typed-confirm">
         <DialogSheet {...typed} {...inline} />
+      </State>
+      <State name="typed-confirm · unlocked">
+        <TypeInto word={typed.word}>
+          <DialogSheet {...typed} {...inline} />
+        </TypeInto>
+      </State>
+      <State name="typed-confirm · loading">
+        <TypeInto word={typed.word}>
+          <DialogSheet {...typed} {...inline} loading />
+        </TypeInto>
       </State>
       <State name="senior">
         <DialogSheet {...senior} {...inline} />
@@ -261,6 +297,9 @@ export function Gallery() {
         <State name="compact">
           <Field compact label="Dose" defaultValue="10 mg" />
         </State>
+        <State name="senior · focused" force="focused">
+          <Field surface="senior" label="Your phone number" type="tel" />
+        </State>
         <State name="senior">
           <Field
             surface="senior"
@@ -314,6 +353,11 @@ export function Gallery() {
             kind="alert"
             actions={[{ label: "View alert", kind: "alert-solid", onClick: noop }]}
           >
+            No check-in today — due 9:00 AM, grace ended 11:00 AM.
+          </Banner>
+        </State>
+        <State name="alert, actions pressed" force="pressed">
+          <Banner kind="alert" actions={[call, { label: "Mark resolved", onClick: noop }]}>
             No check-in today — due 9:00 AM, grace ended 11:00 AM.
           </Banner>
         </State>
@@ -387,14 +431,26 @@ export function Gallery() {
       </Component>
 
       <Component name="ShareSheet">
-        <ShareSheet
-          expiresAt={new Date("2026-12-30T20:00:00Z")}
-          timeZone="America/Los_Angeles"
-          onCopy={noop}
-          onShowQr={noop}
-          onPrint={noop}
-          onRevoke={noop}
-        />
+        <State name="active link">
+          <ShareSheet
+            expiresAt={new Date("2026-12-30T20:00:00Z")}
+            timeZone="America/Los_Angeles"
+            onCopy={noop}
+            onShowQr={noop}
+            onPrint={noop}
+            onRevoke={noop}
+          />
+        </State>
+        <State name="rows pressed" force="pressed">
+          <ShareSheet
+            expiresAt={new Date("2026-12-30T20:00:00Z")}
+            timeZone="America/Los_Angeles"
+            onCopy={noop}
+            onShowQr={noop}
+            onPrint={noop}
+            onRevoke={noop}
+          />
+        </State>
       </Component>
 
       <Component name="PhotoSlot">
