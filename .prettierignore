@@ -1,0 +1,9 @@
+.next
+coverage
+playwright-report
+test-results
+package-lock.json
+next-env.d.ts
+src/db/migrations
+docs
+CLAUDE.md

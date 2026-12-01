@@ -1,0 +1,28 @@
+# dependencies
+/node_modules/
+
+# builds and generated files
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# tests
+/coverage/
+/test-results/
+/playwright-report/
+
+# secrets: only the placeholder file is ever committed
+.env
+.env.local
+.env.*
+!.env.example
+
+# local design files and tooling, kept out of the public repo
+/*.pdf
+/*.penpot
+/.claude/
+
+# misc
+.DS_Store
+*.log
