@@ -69,6 +69,13 @@ const codesFor = (phone: string) =>
     .filter((sms) => sms.to === phone)
     .map((sms) => /\d{6}/.exec(sms.body)![0]);
 
+/** Waits for the answer itself, so a slow computer is never mistaken for a broken page. */
+const reportAnswered = (page: Page, status: number) =>
+  page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/v1/senior/timezone") && response.status() === status,
+  );
+
 /** The senior rules that hold on every senior page, whatever state it is in. */
 async function expectSeniorRules(page: Page) {
   const text = await page.locator("main").innerText();
@@ -229,8 +236,14 @@ test("the device’s time zone is saved once a day, and again when the device mo
       .senior_timezone;
   let reports = 0;
   page.on("request", (request) => (reports += Number(request.url().endsWith("/senior/timezone"))));
+  const saved = reportAnswered(page, 204);
   await page.goto(`/senior/t/${home.token}`);
-  await expect.poll(zone).toBe("America/Denver");
+  await saved;
+  expect(await zone()).toBe("America/Denver");
+  // The page notes today's report only after the answer arrives.
+  await page.waitForFunction(() =>
+    Object.keys(localStorage).some((key) => key.startsWith("nextofkin:timezone:")),
+  );
   const first = reports;
   await page.goto("/senior/who-can-see");
   await page.goto("/senior/checkin");
@@ -242,8 +255,10 @@ test("the device’s time zone is saved once a day, and again when the device mo
     storageState: await page.context().storageState(),
   });
   const there = await moved.newPage();
+  const savedThere = reportAnswered(there, 204);
   await there.goto(new URL("/senior/checkin", page.url()).toString());
-  await expect.poll(zone).toBe("America/New_York");
+  await savedThere;
+  expect(await zone()).toBe("America/New_York");
   await moved.close();
 });
 
@@ -253,11 +268,14 @@ test("a failed time zone report is invisible and tried again next time", async (
     (await sql("select senior_timezone from parents where id = $1", [home.parentId]))[0]
       .senior_timezone;
   await page.route("**/api/v1/senior/timezone", (route) => route.fulfill({ status: 500 }));
+  const failed = reportAnswered(page, 500);
   await page.goto(`/senior/t/${home.token}`);
-  await page.waitForTimeout(500);
+  await failed;
   await expectSeniorRules(page);
   expect(await zone()).toBeNull();
   await page.unroute("**/api/v1/senior/timezone");
+  const saved = reportAnswered(page, 204);
   await page.goto("/senior/checkin");
-  await expect.poll(zone).toBe("America/Denver");
+  await saved;
+  expect(await zone()).toBe("America/Denver");
 });
