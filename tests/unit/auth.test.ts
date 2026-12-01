@@ -31,7 +31,6 @@ import {
   requireUser,
   revokeUserSessions,
   setSessionCookie,
-  type Role,
 } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { sendEmail, type Email } from "@/lib/email";
@@ -53,6 +52,12 @@ vi.mock("@/lib/email", () => ({ sendEmail: vi.fn() }));
 const db = getDb();
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
+type MemberStatus = (typeof memberships.$inferSelect)["status"];
+const PARENT = {
+  fullName: "Margaret Ellis",
+  dateOfBirth: "1948-03-04",
+  primaryLanguage: "English",
+};
 const NOW = new Date("2026-12-01T12:00:00Z");
 const at = (ms: number) => new Date(NOW.getTime() + ms);
 const freshEmail = () => `${randomUUID()}@example.com`;
@@ -422,17 +427,17 @@ describe("GET /api/v1/me", () => {
 });
 
 describe("membership guard", () => {
-  const probe = (minRole: Role) =>
+  const probe = (minRole: "viewer" | "admin") =>
     guarded(async (parentId: string) =>
       Response.json((await requireMembership(parentId, minRole)).membership),
     );
   const [viewerProbe, adminProbe] = [probe("viewer"), probe("admin")];
 
   async function family() {
-    const [parent] = await db.insert(parents).values({}).returning();
+    const [parent] = await db.insert(parents).values(PARENT).returning();
     const [circle] = await db.insert(circles).values({ parentId: parent.id }).returning();
-    const join = (userId: string, role: Role) =>
-      db.insert(memberships).values({ circleId: circle.id, userId, role });
+    const join = (userId: string, role: "viewer" | "admin", status: MemberStatus = "active") =>
+      db.insert(memberships).values({ circleId: circle.id, userId, role, status });
     return { parent, circle, join };
   }
 
@@ -494,6 +499,25 @@ describe("membership guard", () => {
     expect((await viewerProbe(parent.id)).status).toBe(200);
   });
 
+  it.each(["invited", "declined", "removed"] as const)(
+    "a membership that is %s opens nothing",
+    async (status) => {
+      const { parent, join } = await family();
+      await join((await signIn()).id, "admin", status);
+      expect((await viewerProbe(parent.id)).status).toBe(403);
+      expect((await adminProbe(parent.id)).status).toBe(403);
+    },
+  );
+
+  it("an active member loses access the moment they are marked removed", async () => {
+    const { parent, join } = await family();
+    const user = await signIn();
+    await join(user.id, "admin");
+    expect((await adminProbe(parent.id)).status).toBe(200);
+    await db.update(memberships).set({ status: "removed" }).where(eq(memberships.userId, user.id));
+    expect((await adminProbe(parent.id)).status).toBe(403);
+  });
+
   it("is 401 when signed out, before anything else is checked", async () => {
     expect((await viewerProbe("not-a-uuid")).status).toBe(401);
   });
@@ -526,7 +550,7 @@ describe("membership guard", () => {
 describe("tables that protect sign-in", () => {
   it("allow one membership per person per circle, one circle per parent, one user per email", async () => {
     const user = await signIn();
-    const [parent] = await db.insert(parents).values({}).returning();
+    const [parent] = await db.insert(parents).values(PARENT).returning();
     const [circle] = await db.insert(circles).values({ parentId: parent.id }).returning();
     const member = { circleId: circle.id, userId: user.id, role: "viewer" as const };
     await db.insert(memberships).values(member);

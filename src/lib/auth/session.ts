@@ -19,7 +19,8 @@ const COOKIE_SECONDS = (400 * DAY) / 1000;
 
 export type CurrentUser = { id: string; email: string; displayName: string | null };
 export type Role = (typeof memberRole.enumValues)[number];
-const rank: Record<Role, number> = { viewer: 1, admin: 2 };
+// The senior comes in through their own link and never through an account, so they rank below all.
+const rank: Record<Role, number> = { senior: 0, viewer: 1, admin: 2 };
 
 const sign = (sessionId: string) => keyedHash("SESSION_SECRET", "session", sessionId);
 
@@ -101,12 +102,12 @@ export async function requireUser(): Promise<CurrentUser> {
 
 /**
  * Every /parents/:id handler calls this. Not signed in = 401. Anything else that is wrong is the
- * same 403 (other circle, deleted parent, no such parent), so ids cannot be probed. It reads the
+ * same 403 (other circle, not an active member, deleted parent, no such parent), so ids cannot be probed. It reads the
  * membership every time, so removing someone takes effect on their very next request.
  */
 export async function requireMembership(
   parentId: string,
-  minRole: Role,
+  minRole: Exclude<Role, "senior">,
 ): Promise<{ user: CurrentUser; membership: { id: string; circleId: string; role: Role } }> {
   const user = await requireUser();
   if (!UUID.test(parentId)) throw new HttpError(403);
@@ -119,6 +120,7 @@ export async function requireMembership(
       and(
         eq(circles.parentId, parentId),
         eq(memberships.userId, user.id),
+        eq(memberships.status, "active"),
         isNull(parents.deletedAt),
       ),
     );
