@@ -29,7 +29,7 @@ import type {
   parentPatchSchema,
   profileSchema,
 } from "@/lib/validation/parent";
-import { medsStaleDays } from "./card";
+import { cardLastUpdated, freshness } from "./card";
 import { todayStatus } from "./checkin-status";
 
 type Input<T extends z.ZodType> = z.output<T>;
@@ -40,12 +40,12 @@ const seniorUrl = (token: string) => {
   return new URL(`/senior/t/${token}`, appUrl).toString();
 };
 
-async function audit(db: DbOrTx, parentId: string, actorUserId: string, action: string) {
+export async function audit(db: DbOrTx, parentId: string, actorUserId: string, action: string) {
   await db.insert(auditLog).values({ parentId, actorUserId, action });
 }
 
 /** Marks the card as just changed by this person ("Last updated Nov 29 by Sarah"). */
-async function touchCard(db: DbOrTx, parentId: string, actorUserId: string, meds = false) {
+export async function touchCard(db: DbOrTx, parentId: string, actorUserId: string, meds = false) {
   const now = new Date();
   await db
     .update(parents)
@@ -213,6 +213,7 @@ export async function getParent(parentId: string, now = new Date()) {
         })
         .from(insurance)
         .where(eq(insurance.parentId, parentId))
+        .orderBy(asc(insurance.createdAt), asc(insurance.id))
         .limit(1),
       db
         .select({
@@ -256,12 +257,12 @@ export async function getParent(parentId: string, now = new Date()) {
     today: await todayStatus(db, parent, now),
     checklist,
     showChecklist: !parent.checklistDismissedAt && checklist.some((item) => !item.done),
-    medsStaleDays: medsStaleDays(parent, activeMeds, now),
+    staleDays: freshness(await cardLastUpdated(db, parentId, parent.cardUpdatedAt), now).staleDays,
   };
 }
 export type ParentView = NonNullable<Awaited<ReturnType<typeof getParent>>>;
 
-async function photoUrl(db: DbOrTx, documentId: string | null): Promise<string | null> {
+export async function photoUrl(db: DbOrTx, documentId: string | null): Promise<string | null> {
   if (!documentId) return null;
   const [doc] = await db
     .select({ key: documents.storageKey })
@@ -271,7 +272,7 @@ async function photoUrl(db: DbOrTx, documentId: string | null): Promise<string |
 }
 
 /** A document of this parent, of this kind, whose file was really uploaded. */
-async function checkDocument(
+export async function checkDocument(
   db: DbOrTx,
   parentId: string,
   documentId: string,
@@ -431,28 +432,50 @@ export async function saveEmergencyContacts(
   });
 }
 
+/** Both card photos, if sent, must be this parent's insurance documents with their files uploaded. */
+export async function checkInsurancePhotos(
+  db: DbOrTx,
+  parentId: string,
+  value: { frontDocumentId?: string | null; backDocumentId?: string | null },
+) {
+  if (value.frontDocumentId)
+    await checkDocument(db, parentId, value.frontDocumentId, "insurance", "frontDocumentId");
+  if (value.backDocumentId)
+    await checkDocument(db, parentId, value.backDocumentId, "insurance", "backDocumentId");
+}
+
+/**
+ * The wizard's one plan: the first one on file. Any other plans added from the card's edit screen
+ * are left alone. null removes only this plan.
+ */
 export async function saveInsurance(
   parentId: string,
   actor: CurrentUser,
   value: Input<typeof insuranceSchema> | null,
 ) {
   const db = getDb();
-  if (value?.frontDocumentId)
-    await checkDocument(db, parentId, value.frontDocumentId, "insurance", "frontDocumentId");
-  if (value?.backDocumentId)
-    await checkDocument(db, parentId, value.backDocumentId, "insurance", "backDocumentId");
+  if (value) await checkInsurancePhotos(db, parentId, value);
   await db.transaction(async (tx) => {
-    await tx.delete(insurance).where(eq(insurance.parentId, parentId));
-    if (value) {
-      await tx.insert(insurance).values({
-        parentId,
-        kind: value.kind,
-        planName: value.planName,
-        memberId: value.memberId ?? null,
-        groupNumber: value.groupNumber ?? null,
-        frontDocumentId: value.frontDocumentId ?? null,
-        backDocumentId: value.backDocumentId ?? null,
-      });
+    const [first] = await tx
+      .select({ id: insurance.id })
+      .from(insurance)
+      .where(eq(insurance.parentId, parentId))
+      .orderBy(asc(insurance.createdAt), asc(insurance.id))
+      .limit(1);
+    const fields = value && {
+      kind: value.kind,
+      planName: value.planName,
+      memberId: value.memberId ?? null,
+      groupNumber: value.groupNumber ?? null,
+      frontDocumentId: value.frontDocumentId ?? null,
+      backDocumentId: value.backDocumentId ?? null,
+    };
+    if (!fields) {
+      if (first) await tx.delete(insurance).where(eq(insurance.id, first.id));
+    } else if (first) {
+      await tx.update(insurance).set(fields).where(eq(insurance.id, first.id));
+    } else {
+      await tx.insert(insurance).values({ parentId, ...fields });
     }
     await touchCard(tx, parentId, actor.id);
     await audit(tx, parentId, actor.id, "card.edited");

@@ -126,12 +126,9 @@ export function ParentPanel({ initial, isAdmin }: { initial: ParentView; isAdmin
           <Today status={parent.today} name={name} />
         </div>
       </div>
-      {parent.medsStaleDays !== null && (
-        <Banner
-          kind="warning"
-          actions={[{ label: "Review medications", href: `${base}/medications` }]}
-        >
-          Medication list last updated {parent.medsStaleDays} days ago — tap to review.
+      {parent.staleDays !== null && (
+        <Banner kind="warning" actions={[{ label: "Review the card", href: `${base}/card` }]}>
+          Emergency card last updated {parent.staleDays} days ago — tap to review.
         </Banner>
       )}
       <Btn hero icon={<Shield />} label="View Emergency Card" href={`${base}/card`} />

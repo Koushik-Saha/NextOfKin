@@ -18,7 +18,7 @@ import * as s from "@/db/schema";
 import { createSession, getSeniorSession, setSessionCookie } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { ageOn, dobWarning, profileSchema } from "@/lib/validation/parent";
-import { medsStaleDays } from "@/server/card";
+import { freshness } from "@/server/card";
 import { todayStatus } from "@/server/checkin-status";
 import { openSeniorLink } from "@/server/senior";
 import { jar } from "../support/cookie-jar";
@@ -897,21 +897,19 @@ describe("setup checklist, from what is filled in", () => {
   });
 });
 
-describe("medication list freshness (D4/Q1)", () => {
+describe("card freshness (D4/Q1)", () => {
   const now = new Date("2026-12-02T12:00:00Z");
-  const at = (days: number) => ({
-    medsUpdatedAt: new Date(now.getTime() - days * DAY),
-    noRegularMeds: false,
+  const ago = (days: number) => new Date(now.getTime() - days * DAY);
+
+  it("is stale after more than 30 days: 29 is fresh, 30 is fresh, 31 is stale", () => {
+    expect(freshness(ago(29), now)).toMatchObject({ isStale: false, staleDays: null });
+    expect(freshness(ago(30), now)).toMatchObject({ isStale: false, staleDays: null });
+    expect(freshness(ago(31), now)).toMatchObject({ isStale: true, staleDays: 31 });
+    expect(freshness(ago(47.5), now)).toMatchObject({ isStale: true, staleDays: 47 });
   });
 
-  it("is stale at 30 days, not at 29", () => {
-    expect(medsStaleDays(at(29.9), 2, now)).toBeNull();
-    expect(medsStaleDays(at(30), 2, now)).toBe(30);
-    expect(medsStaleDays(at(47), 2, now)).toBe(47);
-  });
-
-  it("is never stale with no active medications", () => {
-    expect(medsStaleDays(at(400), 0, now)).toBeNull();
+  it("is never stale with nothing to date it by", () => {
+    expect(freshness(null, now)).toMatchObject({ isStale: false, staleDays: null });
   });
 });
 

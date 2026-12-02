@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -12,8 +12,13 @@ const PNG = Buffer.from(
   "base64",
 );
 
+const randomAddress = () => `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
+
 async function signIn(page: Page) {
   const email = `${randomUUID()}@example.com`;
+  // Each person signs in from their own address, as families do: the per-address limit (20 an
+  // hour) is for one home or hospital, not for a whole test run from one computer.
+  await page.context().setExtraHTTPHeaders({ "X-Forwarded-For": randomAddress() });
   await page.goto("/login");
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();

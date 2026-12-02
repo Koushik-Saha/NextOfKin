@@ -27,7 +27,8 @@ const optionalPhone = z
   })
   .nullable()
   .optional();
-const PHONE_MESSAGE = "Please check this phone number, with the area code.";
+/** The Spec’s wording for a phone number that cannot be read (Step 7). */
+export const PHONE_MESSAGE = "Enter a 10-digit phone number.";
 const requiredPhone = (empty: string) =>
   z
     .string()
@@ -182,6 +183,30 @@ export const insuranceSchema = z.object({
 });
 
 export const listOf = <T extends z.ZodType>(item: T, max = 30) => z.array(item).max(max);
+
+/** One row of a list, without its id: the id comes from the address (POST, PATCH /:id). */
+export const rowOf = <T extends z.ZodObject<{ id: z.ZodOptional<z.ZodUUID> }>>(schema: T) =>
+  schema.omit({ id: true }).strict();
+
+/**
+ * PATCH /:id takes the same rules as the row, every key optional. Only the keys that were sent
+ * change: a key left out never falls back to its default (allergy severity would otherwise reset).
+ */
+export function patchOf<T extends z.ZodObject>(schema: T) {
+  const partial = schema.partial().strict();
+  return z.unknown().transform((body, context) => {
+    const parsed = partial.safeParse(body);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues)
+        context.addIssue({ code: "custom", message: issue.message, path: issue.path });
+      return z.NEVER;
+    }
+    const sent = new Set(Object.keys(body as object));
+    return Object.fromEntries(
+      Object.entries(parsed.data).filter(([key]) => sent.has(key)),
+    ) as Partial<z.output<T>>;
+  });
+}
 
 export const inviteSchema = z.object({
   name: text(60, "Please add their name, like Cousin Ana."),
