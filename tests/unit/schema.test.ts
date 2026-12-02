@@ -278,6 +278,7 @@ describe("spec additions", () => {
       alert_status: "queued sent failed",
       removal_status: "pending done dismissed",
       session_kind: "user senior",
+      insurance_kind: "medicare medicaid private other",
       senior_door: "link otp",
     });
   });

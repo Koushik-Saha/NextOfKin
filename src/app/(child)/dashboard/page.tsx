@@ -1,12 +1,37 @@
+import { ParentPanel } from "@/components/dashboard/ParentPanel";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Btn } from "@/components/ui/Btn";
 import { pageGuard, requireUser } from "@/lib/auth/session";
+import { getParent, listParents } from "@/server/parents";
 
-// Placeholder until the dashboard task: it only proves that sign-in works.
+/** S06. Each parent is listed plainly; there is no switcher (one parent per circle, D10/Q4). */
 export default async function DashboardPage() {
   const user = await pageGuard("/dashboard", requireUser);
+  const memberships = await listParents(user.id);
+  const parents = await Promise.all(
+    memberships.map(async ({ id, role }) => ({
+      parent: await getParent(id),
+      isAdmin: role === "admin",
+    })),
+  );
+
   return (
-    <main className="mx-auto max-w-[390px] px-4 py-6">
-      <h1 className="type-h1">You’re signed in</h1>
-      <p className="mt-2 text-ink-2">{user.email}</p>
+    <main className="mx-auto flex max-w-[390px] flex-col gap-8 px-4 py-6">
+      <h1 className="type-h1">NextOfKin</h1>
+      {parents.length === 0 ? (
+        <EmptyState
+          sentence="Start with the one person your family looks after."
+          actionLabel="Add your parent"
+          href="/dashboard/parents/new/1"
+        />
+      ) : (
+        <>
+          {parents.map(({ parent, isAdmin }) =>
+            parent ? <ParentPanel key={parent.id} initial={parent} isAdmin={isAdmin} /> : null,
+          )}
+          <Btn variant="secondary" label="Add another parent" href="/dashboard/parents/new/1" />
+        </>
+      )}
     </main>
   );
 }

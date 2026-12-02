@@ -1,6 +1,6 @@
 "use client";
 
-import { TriangleAlert } from "lucide-react";
+import { CircleHelp, TriangleAlert } from "lucide-react";
 import { useId, type HTMLInputTypeAttribute, type InputHTMLAttributes } from "react";
 import { cx } from "./cx";
 
@@ -13,6 +13,8 @@ type FieldProps = InputProps & {
   label: string;
   hint?: string;
   error?: string;
+  /** A gentle question that does not stop saving, such as an unlikely date. Never shown with an error. */
+  warning?: string | null;
   compact?: boolean;
   surface?: "child" | "senior";
   /** "password" is left out on purpose: there are no passwords in this system. */
@@ -23,6 +25,7 @@ export function Field({
   label,
   hint,
   error,
+  warning,
   compact = false,
   surface = "child",
   type = "text",
@@ -31,7 +34,9 @@ export function Field({
 }: FieldProps) {
   const id = useId();
   const senior = surface === "senior";
-  const describedBy = cx(error && `${id}-error`, hint && `${id}-hint`) || undefined;
+  const showWarning = !error && warning;
+  const describedBy =
+    cx(error && `${id}-error`, showWarning && `${id}-warning`, hint && `${id}-hint`) || undefined;
 
   return (
     <div>
@@ -76,6 +81,16 @@ export function Field({
             className={cx("shrink-0", senior ? "size-7" : "size-[18px]")}
           />
           <span>{error}</span>
+        </p>
+      )}
+      {showWarning && (
+        <p
+          id={`${id}-warning`}
+          role="status"
+          className="type-caption mt-2 flex items-start gap-1 font-bold text-warning-text"
+        >
+          <CircleHelp aria-hidden className="size-[18px] shrink-0 text-warning-solid" />
+          <span>{warning}</span>
         </p>
       )}
       {hint && (

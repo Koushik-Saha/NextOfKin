@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { startScratchDb } from "../support/scratch-db";
 import { DB_FILE, OUTBOX, PORT, SMS_OUTBOX } from "./env";
 
@@ -10,6 +12,7 @@ async function main() {
   for (const folder of [OUTBOX, SMS_OUTBOX]) rmSync(folder, { recursive: true, force: true });
   const db = await startScratchDb();
   writeFileSync(DB_FILE, db.url);
+  const files = mkdtempSync(path.join(tmpdir(), "nok-e2e-files-"));
   const next = spawn("npx", ["next", "dev", "--port", String(PORT)], {
     stdio: "inherit",
     env: {
@@ -20,6 +23,8 @@ async function main() {
       MAGIC_LINK_SECRET: randomBytes(32).toString("hex"),
       EMAIL_OUTBOX_DIR: OUTBOX,
       SMS_OUTBOX_DIR: SMS_OUTBOX,
+      STORAGE_LOCAL_DIR: files,
+      S3_BUCKET: "",
       RESEND_API_KEY: "",
       TWILIO_ACCOUNT_SID: "",
       TWILIO_AUTH_TOKEN: "",
@@ -35,6 +40,7 @@ async function main() {
     next.kill("SIGTERM");
     await db.stop();
     rmSync(DB_FILE, { force: true });
+    rmSync(files, { recursive: true, force: true });
     process.exit(code);
   };
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void stop(0));

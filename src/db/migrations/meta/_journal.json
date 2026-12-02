@@ -29,6 +29,13 @@
       "when": 1796174002412,
       "tag": "0003_shared_phone",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796197087292,
+      "tag": "0004_wizard_fields",
+      "breakpoints": true
     }
   ]
 }

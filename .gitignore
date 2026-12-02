@@ -26,6 +26,7 @@ next-env.d.ts
 # docs are private (owner decision, 2026-12-01)
 /docs/*
 !/docs/.gitkeep
+/nextofkin-*.md
 
 # misc
 .DS_Store

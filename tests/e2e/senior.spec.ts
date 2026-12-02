@@ -225,10 +225,12 @@ test("a shared phone asks who is there, but only after the right code", async ({
   await expectSeniorRules(page);
   await page.getByRole("button", { name: "Robert Ellis" }).click();
   await expect(page).toHaveURL("/senior/who-can-see");
-  const [session] = await sql(
-    "select membership_id from sessions where kind = 'senior' order by created_at desc limit 1",
-  );
-  expect(session.membership_id).toBe(two.seniorId);
+  // Only this couple's sessions: other tests run at the same time on the same database.
+  const sessions = await sql("select membership_id from sessions where membership_id in ($1, $2)", [
+    one.seniorId,
+    two.seniorId,
+  ]);
+  expect(sessions).toEqual([{ membership_id: two.seniorId }]);
 });
 
 test("an unknown number sees the same screens, is sent nothing, and after five tries rests", async ({

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -20,6 +20,36 @@ const freePort = () =>
     });
   });
 
+const OWNER = "nextofkin-owner.pid";
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Stops and removes throwaway servers whose test run has ended without cleaning up (a killed run,
+ * for example). A server whose owner is still running is never touched.
+ */
+function sweepOrphans() {
+  for (const name of readdirSync(tmpdir())) {
+    if (!name.startsWith("nok-pg-")) continue;
+    const dir = path.join(tmpdir(), name);
+    const ownerFile = path.join(dir, OWNER);
+    if (!existsSync(ownerFile) || alive(Number(readFileSync(ownerFile, "utf8")))) continue;
+    try {
+      execFileSync("pg_ctl", ["-D", dir, "-m", "immediate", "-w", "stop"], { stdio: "ignore" });
+    } catch {
+      // Already stopped.
+    }
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** Uses TEST_DATABASE_URL's server (CI), or starts a private Postgres in a temp folder. */
 async function startServer(): Promise<{ url: string; stop: () => void }> {
   const given = process.env.TEST_DATABASE_URL;
@@ -27,12 +57,14 @@ async function startServer(): Promise<{ url: string; stop: () => void }> {
     if (!isLocalDatabase(given)) throw new Error("TEST_DATABASE_URL must be on this computer");
     return { url: given, stop: () => {} };
   }
+  sweepOrphans();
   const dir = mkdtempSync(path.join(tmpdir(), "nok-pg-"));
   const port = await freePort();
   const run = (command: string, args: string[]) =>
     execFileSync(command, args, { stdio: ["ignore", "ignore", "pipe"] });
   try {
     run("initdb", ["-D", dir, "-U", "tester", "-A", "trust", "-E", "UTF8", "--locale=C"]);
+    writeFileSync(path.join(dir, OWNER), String(process.pid));
     const options = `-p ${port} -c listen_addresses=127.0.0.1 -c unix_socket_directories='' -c fsync=off`;
     run("pg_ctl", ["-D", dir, "-o", options, "-l", path.join(dir, "log"), "-w", "start"]);
   } catch (cause) {

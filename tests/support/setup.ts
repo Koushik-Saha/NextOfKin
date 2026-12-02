@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { inject } from "vitest";
 import { copyScratchDb } from "./scratch-db";
 
@@ -10,3 +13,5 @@ delete process.env.RESEND_API_KEY;
 delete process.env.EMAIL_OUTBOX_DIR;
 delete process.env.SMS_OUTBOX_DIR;
 delete process.env.TWILIO_ACCOUNT_SID;
+// Uploaded files go to a private temp folder instead of S3.
+process.env.STORAGE_LOCAL_DIR = mkdtempSync(path.join(tmpdir(), "nok-files-"));

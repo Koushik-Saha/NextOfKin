@@ -36,7 +36,7 @@ test("sign up, get in, sign out, and find the link used up", async ({ page }) =>
 
   await page.goto(link);
   await expect(page).toHaveURL("/dashboard");
-  await expect(page.getByText(email)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add your parent" })).toBeVisible();
   const me = await (await page.request.get("/api/v1/me")).json();
   expect(me).toEqual({ id: expect.any(String), email, displayName: null });
 

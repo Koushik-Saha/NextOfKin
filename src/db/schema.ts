@@ -62,6 +62,7 @@ export const checkinResolution = pgEnum("checkin_resolution", [
   "neighbor_checked",
   "false_alarm",
 ]);
+export const insuranceKind = pgEnum("insurance_kind", ["medicare", "medicaid", "private", "other"]);
 export const alertChannel = pgEnum("alert_channel", ["push", "sms", "email"]);
 export const alertStatus = pgEnum("alert_status", ["queued", "sent", "failed"]);
 export const sessionKind = pgEnum("session_kind", ["user", "senior"]);
@@ -106,6 +107,10 @@ export const parents = pgTable("parents", {
   cardUpdatedAt: instant("card_updated_at"),
   cardUpdatedByUserId: actor("card_updated_by_user_id"),
   medsUpdatedAt: instant("meds_updated_at"),
+  /** Said out loud on the card: "No regular medications". Not the same as nothing entered yet. */
+  noRegularMeds: flag("no_regular_meds", false),
+  /** The dashboard setup checklist was hidden on purpose. */
+  checklistDismissedAt: instant("checklist_dismissed_at"),
   deletedAt: instant("deleted_at"),
   ...timestamps(),
 });
@@ -212,8 +217,10 @@ export const insurance = pgTable(
   {
     id: id(),
     parentId: parentId(),
+    kind: insuranceKind("kind").notNull().default("other"),
     planName: text("plan_name").notNull(),
     memberId: text("member_id"),
+    groupNumber: text("group_number"),
     frontDocumentId: document("front_document_id"),
     backDocumentId: document("back_document_id"),
     ...timestamps(),

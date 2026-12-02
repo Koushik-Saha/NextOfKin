@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Btn } from "@/components/ui/Btn";
 import { Field } from "@/components/ui/Field";
+import { useHydrated } from "@/components/forms/useHydrated";
 import { otpCodeSchema, phoneSchema } from "@/lib/validation/phone";
 
 const RESEND_AFTER_MS = 60_000;
@@ -35,6 +36,7 @@ async function post(path: string, body: object): Promise<{ status: number; peopl
 
 /** S03b: the way to "Who can see my info?" without the personal link. It never opens check-in (D9). */
 export function CodeForm() {
+  const ready = useHydrated();
   const [step, setStep] = useState<"phone" | "code" | "choose" | "locked">("phone");
   const [people, setPeople] = useState<Person[]>([]);
   const [phone, setPhone] = useState("");
@@ -131,54 +133,58 @@ export function CodeForm() {
   if (step === "code") {
     return (
       <form noValidate onSubmit={submit(() => enterCode())} className="flex flex-col gap-6">
-        {title}
-        <p className="type-senior-body text-ink-2">
-          If your family set up this number, we sent you a text. It can take a minute.
-        </p>
-        <Field
-          surface="senior"
-          label="Enter the code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={12}
-          value={code}
-          hint="Codes last 10 minutes. 5 tries, then a 10-minute wait."
-          onChange={(event) => setCode(event.target.value)}
-        />
-        {message}
-        <Btn type="submit" surface="senior" label="Enter code" loading={busy} />
-        {canResend && (
-          <Btn
-            variant="secondary"
+        <fieldset disabled={!ready} className="contents">
+          {title}
+          <p className="type-senior-body text-ink-2">
+            If your family set up this number, we sent you a text. It can take a minute.
+          </p>
+          <Field
             surface="senior"
-            label="Text me a new code"
-            disabled={busy}
-            onClick={() => void sendCode()}
+            label="Enter the code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={12}
+            value={code}
+            hint="Codes last 10 minutes. 5 tries, then a 10-minute wait."
+            onChange={(event) => setCode(event.target.value)}
           />
-        )}
+          {message}
+          <Btn type="submit" surface="senior" label="Enter code" loading={busy} />
+          {canResend && (
+            <Btn
+              variant="secondary"
+              surface="senior"
+              label="Text me a new code"
+              disabled={busy}
+              onClick={() => void sendCode()}
+            />
+          )}
+        </fieldset>
       </form>
     );
   }
 
   return (
     <form noValidate onSubmit={submit(sendCode)} className="flex flex-col gap-6">
-      {title}
-      <p className="type-senior-body text-ink-2">
-        Use this if you don’t have your personal link. We text a 6-number code to the phone your
-        family set up.
-      </p>
-      <Field
-        surface="senior"
-        label="Phone number"
-        type="tel"
-        autoComplete="tel"
-        maxLength={32}
-        value={phone}
-        hint="Enter the phone number your family used to set this up."
-        onChange={(event) => setPhone(event.target.value)}
-      />
-      {message}
-      <Btn type="submit" surface="senior" label="Text me a code" loading={busy} />
+      <fieldset disabled={!ready} className="contents">
+        {title}
+        <p className="type-senior-body text-ink-2">
+          Use this if you don’t have your personal link. We text a 6-number code to the phone your
+          family set up.
+        </p>
+        <Field
+          surface="senior"
+          label="Phone number"
+          type="tel"
+          autoComplete="tel"
+          maxLength={32}
+          value={phone}
+          hint="Enter the phone number your family used to set this up."
+          onChange={(event) => setPhone(event.target.value)}
+        />
+        {message}
+        <Btn type="submit" surface="senior" label="Text me a code" loading={busy} />
+      </fieldset>
     </form>
   );
 }

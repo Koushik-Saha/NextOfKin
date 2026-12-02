@@ -7,6 +7,7 @@ import { Btn } from "@/components/ui/Btn";
 import { focusRing } from "@/components/ui/cx";
 import { Field } from "@/components/ui/Field";
 import { emailSchema } from "@/lib/validation/email";
+import { useHydrated } from "./useHydrated";
 
 const COOLDOWN_SECONDS = 60;
 // Remembered on this device only, so an expired link can be replaced with one tap. The address is
@@ -39,6 +40,7 @@ const problems = {
 type Props = { next: string; expired: boolean };
 
 export function LoginForm({ next, expired }: Props) {
+  const ready = useHydrated();
   const remembered = useSyncExternalStore(store.subscribe, store.read, () => "");
   const [email, setEmail] = useState("");
   const [fieldError, setFieldError] = useState<string>();
@@ -169,27 +171,29 @@ export function LoginForm({ next, expired }: Props) {
 
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-3">
-      {intro}
-      {expiredBanner}
-      {problemBanner}
-      <Field
-        label="Email address"
-        type="email"
-        name="email"
-        autoComplete="email"
-        autoCapitalize="none"
-        spellCheck={false}
-        required
-        maxLength={254}
-        placeholder="sarah@example.com"
-        value={email}
-        error={fieldError}
-        onChange={(event) => setEmail(event.target.value)}
-      />
-      <Btn type="submit" icon={<Mail />} label="Email me a sign-in link" loading={sending} />
-      <p className="type-caption text-muted">
-        New here? Use the same box — we’ll set up your account from the link.
-      </p>
+      <fieldset disabled={!ready} className="contents">
+        {intro}
+        {expiredBanner}
+        {problemBanner}
+        <Field
+          label="Email address"
+          type="email"
+          name="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          maxLength={254}
+          placeholder="sarah@example.com"
+          value={email}
+          error={fieldError}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <Btn type="submit" icon={<Mail />} label="Email me a sign-in link" loading={sending} />
+        <p className="type-caption text-muted">
+          New here? Use the same box — we’ll set up your account from the link.
+        </p>
+      </fieldset>
     </form>
   );
 }

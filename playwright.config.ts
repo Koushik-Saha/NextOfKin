@@ -7,6 +7,9 @@ const baseURL = `http://localhost:${PORT}`;
 export default defineConfig({
   testDir: "./tests/e2e",
   forbidOnly: Boolean(process.env.CI),
+  // The dev server compiles each page the first time it is opened, which can take several seconds.
+  expect: { timeout: 15_000 },
+  timeout: 60_000,
   // On CI, one quiet retry, reported as "flaky" rather than hidden, and 2 workers for small machines.
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : undefined,
@@ -21,6 +24,9 @@ export default defineConfig({
     command: "npx tsx tests/e2e/server.ts",
     url: baseURL,
     reuseExistingServer: false,
+    // Server logs appear with the test output, so a failure on the server side is visible.
+    stdout: "pipe",
+    stderr: "pipe",
     // Lets the server remove its throwaway database before it exits.
     gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
   },
