@@ -257,6 +257,27 @@ describe("rate limits", () => {
     expect(results.filter(Boolean)).toHaveLength(3);
   });
 
+  it("requests that reach the lock out of order are not refused (a limit without a waiting period)", async () => {
+    const key = randomUUID();
+    const limits = [{ key, max: 20, windowMs: 60 * MIN }];
+    // The second request took its time 50 ms earlier but got its turn later.
+    expect(await takeRateLimit(db, limits, NOW)).toBe(true);
+    expect(await takeRateLimit(db, limits, new Date(NOW.getTime() - 50))).toBe(true);
+  });
+
+  it("a waiting period still applies to requests that reach the lock out of order", async () => {
+    const key = randomUUID();
+    const limits = [{ key, max: 20, windowMs: 60 * MIN, cooldownMs: MIN }];
+    expect(await takeRateLimit(db, limits, NOW)).toBe(true);
+    expect(await takeRateLimit(db, limits, new Date(NOW.getTime() - 50))).toBe(false);
+  });
+
+  it("two people at one address asking at the same moment both get their link", async () => {
+    const ip = freshIp();
+    await Promise.all(Array.from({ length: 6 }, () => requestMagicLink(freshEmail(), ip)));
+    expect(sent()).toHaveLength(6);
+  });
+
   it("a refused request does not use up any other limit", async () => {
     const [full, spare] = [randomUUID(), randomUUID()];
     await takeRateLimit(db, [{ key: full, max: 1, windowMs: MIN }]);

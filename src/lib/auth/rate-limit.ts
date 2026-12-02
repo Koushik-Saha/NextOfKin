@@ -32,7 +32,16 @@ export async function takeRateLimit(db: Db, limits: Limit[], now = new Date()): 
         .orderBy(desc(rateLimitEvents.createdAt))
         .limit(max);
       if (recent.length >= max) return false;
-      if (recent[0] && now.getTime() - recent[0].createdAt.getTime() < cooldownMs) return false;
+      // Only limits with a waiting period check it. A request that took its time before another one
+      // got the lock can see that newer request "in the future"; without this guard a negative gap
+      // counted as "too soon", and near-simultaneous requests from one address were silently refused.
+      if (
+        cooldownMs > 0 &&
+        recent[0] &&
+        now.getTime() - recent[0].createdAt.getTime() < cooldownMs
+      ) {
+        return false;
+      }
     }
     await tx
       .insert(rateLimitEvents)
