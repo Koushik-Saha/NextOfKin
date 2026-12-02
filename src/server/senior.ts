@@ -148,19 +148,17 @@ export async function replaceSeniorLink(
 
 // ---- Door b: a code by text message ----
 
-/**
- * The one active senior with this phone. Null if two families list the same number: guessing between
- * them could show one parent's family to the other.
- */
-async function findSeniorByPhone(db: DbOrTx, phone: string): Promise<string | null> {
-  const found = await db
-    .select({ id: memberships.id })
+export type Person = { id: string; name: string };
+
+/** Every active senior with this phone. A couple sharing one phone is two people. */
+async function findSeniorsByPhone(db: DbOrTx, phone: string): Promise<Person[]> {
+  return db
+    .select({ id: memberships.id, name: parents.fullName })
     .from(memberships)
     .innerJoin(circles, eq(circles.id, memberships.circleId))
     .innerJoin(parents, eq(parents.id, circles.parentId))
     .where(and(eq(parents.phone, phone), activeSenior))
-    .limit(2);
-  return found.length === 1 ? found[0].id : null;
+    .orderBy(asc(parents.fullName), asc(memberships.id));
 }
 
 /**
@@ -182,9 +180,9 @@ export async function requestSeniorCode(
       ...(ip ? [{ key: `otp-ip:${ip}`, max: 20, windowMs: HOUR }] : []),
     ];
     if (!(await takeRateLimit(db, limits, now))) return null;
-    const membershipId = await findSeniorByPhone(db, phone);
-    const code = await createOtp(db, phone, membershipId, now);
-    if (!code || !membershipId) return null;
+    const matched = (await findSeniorsByPhone(db, phone)).length > 0;
+    const code = await createOtp(db, phone, matched, now);
+    if (!code || !matched) return null;
     return async () => {
       try {
         await sendSms({
@@ -206,36 +204,50 @@ function logFailure(what: string, error: unknown) {
   console.error(`${what} failed:`, error instanceof Error ? error.name : "unknown");
 }
 
+/**
+ * Checks a text code. When several people share the phone, the right code first returns their
+ * names, and is entered again together with the chosen person. Names are never shown before the
+ * code is right.
+ */
 export async function enterSeniorCode(
   phone: string,
   code: string,
   ip: string | null,
   now = new Date(),
-): Promise<"ok" | "wrong" | "locked"> {
+  person?: string,
+): Promise<{ status: "ok" | "wrong" | "locked" } | { status: "choose"; people: Person[] }> {
   const db = getDb();
   if (
     ip &&
     !(await takeRateLimit(db, [{ key: `otp-try-ip:${ip}`, max: 60, windowMs: HOUR }], now))
   ) {
-    return "locked";
+    return { status: "locked" };
   }
-  const result = await checkOtp(
+  const result = await checkOtp<string, Person[]>(
     db,
     phone,
     code,
-    async (tx, membershipId) => {
-      // Checked again now: the phone may have been changed since the code was sent.
-      if ((await findSeniorByPhone(tx, phone)) !== membershipId) return null;
-      return createSeniorSession(
-        tx,
-        { membershipId, door: "otp", doorHash: hashPhone(phone) },
-        now,
-      );
+    async (tx) => {
+      // Looked up now, not when the code was sent: the phone may have been changed since.
+      const people = await findSeniorsByPhone(tx, phone);
+      const chosen =
+        people.length === 1 && !person ? people[0] : people.find((p) => p.id === person);
+      if (chosen) {
+        const doorHash = hashPhone(phone);
+        return {
+          done: await createSeniorSession(
+            tx,
+            { membershipId: chosen.id, door: "otp", doorHash },
+            now,
+          ),
+        };
+      }
+      return people.length > 0 ? { choose: people } : null;
     },
     now,
   );
   if (result.status === "ok") await setSeniorCookie(result.value);
-  return result.status;
+  return result.status === "choose" ? result : { status: result.status };
 }
 
 // ---- On the senior's pages ----

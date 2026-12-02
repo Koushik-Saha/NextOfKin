@@ -16,22 +16,27 @@ const notes = {
   later: "We couldn’t reach NextOfKin just now. It’s fine to try again in a little while.",
 };
 
-async function post(path: string, body: object): Promise<number> {
+type Person = { id: string; name: string };
+
+async function post(path: string, body: object): Promise<{ status: number; people?: Person[] }> {
   try {
     const response = await fetch(`/api/v1/auth/phone/otp/${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    return response.status;
+    if (response.status !== 409) return { status: response.status };
+    const { choose } = (await response.json()) as { choose: Person[] };
+    return { status: 409, people: choose };
   } catch {
-    return 0;
+    return { status: 0 };
   }
 }
 
 /** S03b: the way to "Who can see my info?" without the personal link. It never opens check-in (D9). */
 export function CodeForm() {
-  const [step, setStep] = useState<"phone" | "code" | "locked">("phone");
+  const [step, setStep] = useState<"phone" | "code" | "choose" | "locked">("phone");
+  const [people, setPeople] = useState<Person[]>([]);
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [note, setNote] = useState<keyof typeof notes>();
@@ -50,7 +55,7 @@ export function CodeForm() {
     if (!parsed.success) return setNote("phone");
     setNote(undefined);
     setBusy(true);
-    const status = await post("request", { phone: parsed.data });
+    const { status } = await post("request", { phone: parsed.data });
     setBusy(false);
     if (status !== 202) return setNote("later");
     setCanResend(false);
@@ -58,18 +63,23 @@ export function CodeForm() {
     setStep("code");
   }
 
-  async function enterCode() {
+  async function enterCode(person?: string) {
     const parsed = otpCodeSchema.safeParse(code);
     if (!parsed.success) return setNote("code");
     setNote(undefined);
     setBusy(true);
-    const status = await post("verify", { phone, code: parsed.data });
+    const answer = await post("verify", { phone, code: parsed.data, person });
+    const { status } = answer;
     // A full page load, so the page is drawn with the new session.
     if (status === 200) {
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       return window.location.assign("/senior/who-can-see");
     }
     setBusy(false);
+    if (status === 409 && answer.people) {
+      setPeople(answer.people);
+      return setStep("choose");
+    }
     if (status === 429) return setStep("locked");
     setNote(status === 401 ? "wrong" : "later");
   }
@@ -96,9 +106,31 @@ export function CodeForm() {
     );
   }
 
+  if (step === "choose") {
+    return (
+      <div className="flex flex-col gap-6">
+        <h1 className="type-senior-greeting">Who are you?</h1>
+        <p className="type-senior-body text-ink-2">
+          This phone is set up for more than one person.
+        </p>
+        {people.map((person) => (
+          <Btn
+            key={person.id}
+            variant="secondary"
+            surface="senior"
+            label={person.name}
+            disabled={busy}
+            onClick={() => void enterCode(person.id)}
+          />
+        ))}
+        {message}
+      </div>
+    );
+  }
+
   if (step === "code") {
     return (
-      <form noValidate onSubmit={submit(enterCode)} className="flex flex-col gap-6">
+      <form noValidate onSubmit={submit(() => enterCode())} className="flex flex-col gap-6">
         {title}
         <p className="type-senior-body text-ink-2">
           If your family set up this number, we sent you a text. It can take a minute.

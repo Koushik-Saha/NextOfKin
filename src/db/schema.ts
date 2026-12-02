@@ -435,8 +435,7 @@ export const phoneOtps = pgTable(
   {
     id: id(),
     phoneHash: text("phone_hash").notNull().unique(),
-    /** Empty when the number matches nobody. */
-    membershipId: uuid("membership_id").references(() => memberships.id, { onDelete: "cascade" }),
+    /** Empty when the number matches nobody, so there is never a code to guess. */
     codeHash: text("code_hash"),
     expiresAt: instant("expires_at"),
     attempts: integer("attempts").notNull().default(0),
@@ -444,7 +443,7 @@ export const phoneOtps = pgTable(
     lockedUntil: instant("locked_until"),
     ...timestamps(),
   },
-  (t) => [index().on(t.membershipId), index().on(t.updatedAt)],
+  (t) => [index().on(t.updatedAt)],
 );
 
 /** One row per counted request. Keys are keyed hashes, so no email or IP address is stored here. */

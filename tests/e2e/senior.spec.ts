@@ -198,6 +198,39 @@ test("a text code opens who-can-see, and never check-in", async ({ page }) => {
   expect(await page.evaluate(async () => (await fetch("/api/v1/me")).status)).toBe(403);
 });
 
+test("a shared phone asks who is there, but only after the right code", async ({ page }) => {
+  const [one, two] = [await family(), await family()];
+  await sql("update parents set phone = $1, full_name = 'Robert Ellis' where id = $2", [
+    one.phone,
+    two.parentId,
+  ]);
+  await page.goto("/senior/code");
+  await page.getByLabel("Phone number").fill(one.phone);
+  await page.getByRole("button", { name: "Text me a code" }).click();
+  await expect.poll(() => codesFor(one.phone).length).toBe(1);
+  const code = codesFor(one.phone)[0];
+  await page.getByLabel("Enter the code").fill(code === "000000" ? "000001" : "000000");
+  await page.getByRole("button", { name: "Enter code" }).click();
+  await expect(page.getByText("That code didn’t work.")).toBeVisible();
+  await expect(page.getByText("Robert Ellis")).toHaveCount(0);
+
+  await page.getByLabel("Enter the code").fill(code);
+  await page.getByRole("button", { name: "Enter code" }).click();
+  await expect(page.getByRole("heading", { name: "Who are you?" })).toBeVisible();
+  // Inside main: in development Next.js adds a tools button of its own to every page.
+  await expect(page.locator("main").getByRole("button")).toHaveText([
+    "Margaret Ellis",
+    "Robert Ellis",
+  ]);
+  await expectSeniorRules(page);
+  await page.getByRole("button", { name: "Robert Ellis" }).click();
+  await expect(page).toHaveURL("/senior/who-can-see");
+  const [session] = await sql(
+    "select membership_id from sessions where kind = 'senior' order by created_at desc limit 1",
+  );
+  expect(session.membership_id).toBe(two.seniorId);
+});
+
 test("an unknown number sees the same screens, is sent nothing, and after five tries rests", async ({
   page,
 }) => {

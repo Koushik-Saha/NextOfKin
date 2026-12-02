@@ -70,6 +70,9 @@ const freshIp = () => `test-${randomUUID()}`;
 const texts = () => vi.mocked(sendSms).mock.calls.map(([sms]) => sms as Sms);
 const codeIn = (sms: Sms) => /\d{6}/.exec(sms.body)![0];
 const otherCode = (code: string) => (code === "000000" ? "000001" : "000000");
+/** The outcome alone, for tests that do not care who is chosen. */
+const enter = async (...args: Parameters<typeof enterSeniorCode>) =>
+  (await enterSeniorCode(...args)).status;
 const runJobs = async () => {
   for (const job of jobs.splice(0)) await job();
 };
@@ -122,7 +125,7 @@ async function getCode(phone: string, now = NOW) {
   return send ? codeIn(texts().at(-1)!) : null;
 }
 async function enterByCode(home: Family) {
-  expect(await enterSeniorCode(home.phone, (await getCode(home.phone))!, null, NOW)).toBe("ok");
+  expect(await enter(home.phone, (await getCode(home.phone))!, null, NOW)).toBe("ok");
 }
 async function asChild(home: Family) {
   await setSessionCookie(await createSession(db, home.user.id));
@@ -609,8 +612,8 @@ describe("door b: a code by text", () => {
   it("a used code leaves nothing behind, and earlier wrong tries are forgiven", async () => {
     const { phone } = await family();
     const code = (await getCode(phone))!;
-    for (let i = 0; i < 4; i++) await enterSeniorCode(phone, otherCode(code), null, NOW);
-    expect(await enterSeniorCode(phone, code, null, NOW)).toBe("ok");
+    for (let i = 0; i < 4; i++) await enter(phone, otherCode(code), null, NOW);
+    expect(await enter(phone, code, null, NOW)).toBe("ok");
     const [row] = await db
       .select()
       .from(phoneOtps)
@@ -621,24 +624,22 @@ describe("door b: a code by text", () => {
   it("works once", async () => {
     const { phone } = await family();
     const code = (await getCode(phone))!;
-    expect(await enterSeniorCode(phone, code, null, NOW)).toBe("ok");
-    expect(await enterSeniorCode(phone, code, null, NOW)).toBe("wrong");
+    expect(await enter(phone, code, null, NOW)).toBe("ok");
+    expect(await enter(phone, code, null, NOW)).toBe("wrong");
   });
 
   it("works once, even entered many times at the same moment", async () => {
     const { phone } = await family();
     const code = (await getCode(phone))!;
-    const tries = await Promise.all(
-      Array.from({ length: 4 }, () => enterSeniorCode(phone, code, null, NOW)),
-    );
+    const tries = await Promise.all(Array.from({ length: 4 }, () => enter(phone, code, null, NOW)));
     expect(tries.filter((result) => result === "ok")).toHaveLength(1);
   });
 
   it("works until 10 minutes, and not at 10 minutes", async () => {
     const [early, late] = [await family(), await family()];
     const codes = [(await getCode(early.phone))!, (await getCode(late.phone))!];
-    expect(await enterSeniorCode(early.phone, codes[0], null, at(10 * MIN - 1))).toBe("ok");
-    expect(await enterSeniorCode(late.phone, codes[1], null, at(10 * MIN))).toBe("wrong");
+    expect(await enter(early.phone, codes[0], null, at(10 * MIN - 1))).toBe("ok");
+    expect(await enter(late.phone, codes[1], null, at(10 * MIN))).toBe("wrong");
   });
 
   it("a newer code replaces the older one", async () => {
@@ -646,60 +647,60 @@ describe("door b: a code by text", () => {
     const old = (await getCode(phone))!;
     let next = old;
     for (let minute = 1; next === old; minute++) next = (await getCode(phone, at(minute * MIN)))!;
-    expect(await enterSeniorCode(phone, old, null, at(2 * MIN))).toBe("wrong");
-    expect(await enterSeniorCode(phone, next, null, at(2 * MIN))).toBe("ok");
+    expect(await enter(phone, old, null, at(2 * MIN))).toBe("wrong");
+    expect(await enter(phone, next, null, at(2 * MIN))).toBe("ok");
   });
 
   it("another phone’s code does not work", async () => {
     const [one, two] = [await family(), await family()];
     const code = (await getCode(one.phone))!;
     if (code === (await getCode(two.phone))) return;
-    expect(await enterSeniorCode(two.phone, code, null, NOW)).toBe("wrong");
+    expect(await enter(two.phone, code, null, NOW)).toBe("wrong");
   });
 
   it("four wrong tries still leave the right one", async () => {
     const { phone } = await family();
     const code = (await getCode(phone))!;
     for (let i = 0; i < 4; i++)
-      expect(await enterSeniorCode(phone, otherCode(code), null, NOW)).toBe("wrong");
-    expect(await enterSeniorCode(phone, code, null, NOW)).toBe("ok");
+      expect(await enter(phone, otherCode(code), null, NOW)).toBe("wrong");
+    expect(await enter(phone, code, null, NOW)).toBe("ok");
   });
 
   it("the fifth wrong try locks for 10 minutes, even against the right code", async () => {
     const { phone } = await family();
     const code = (await getCode(phone))!;
-    for (let i = 0; i < 4; i++) await enterSeniorCode(phone, otherCode(code), null, NOW);
-    expect(await enterSeniorCode(phone, otherCode(code), null, NOW)).toBe("locked");
-    expect(await enterSeniorCode(phone, code, null, NOW)).toBe("locked");
-    expect(await enterSeniorCode(phone, code, null, at(10 * MIN - 1))).toBe("locked");
+    for (let i = 0; i < 4; i++) await enter(phone, otherCode(code), null, NOW);
+    expect(await enter(phone, otherCode(code), null, NOW)).toBe("locked");
+    expect(await enter(phone, code, null, NOW)).toBe("locked");
+    expect(await enter(phone, code, null, at(10 * MIN - 1))).toBe("locked");
     expect(jar.senior).toBeUndefined();
   });
 
   it("after the lock a new code works and there are five tries again", async () => {
     const { phone } = await family();
     const code = (await getCode(phone))!;
-    for (let i = 0; i < 5; i++) await enterSeniorCode(phone, otherCode(code), null, NOW);
+    for (let i = 0; i < 5; i++) await enter(phone, otherCode(code), null, NOW);
     expect(await getCode(phone, at(5 * MIN))).toBeNull();
     const later = at(10 * MIN);
     const next = (await getCode(phone, later))!;
     for (let i = 0; i < 4; i++)
-      expect(await enterSeniorCode(phone, otherCode(next), null, later)).toBe("wrong");
-    expect(await enterSeniorCode(phone, next, null, later)).toBe("ok");
+      expect(await enter(phone, otherCode(next), null, later)).toBe("wrong");
+    expect(await enter(phone, next, null, later)).toBe("ok");
   });
 
   it("asking for a new code does not give more tries", async () => {
     const { phone } = await family();
     const code = (await getCode(phone))!;
-    for (let i = 0; i < 4; i++) await enterSeniorCode(phone, otherCode(code), null, NOW);
+    for (let i = 0; i < 4; i++) await enter(phone, otherCode(code), null, NOW);
     const next = (await getCode(phone, at(MIN)))!;
-    expect(await enterSeniorCode(phone, otherCode(next), null, at(MIN))).toBe("locked");
+    expect(await enter(phone, otherCode(next), null, at(MIN))).toBe("locked");
   });
 
   it("guesses sent all at once are still counted", async () => {
     const { phone } = await family();
     const code = (await getCode(phone))!;
     const tries = await Promise.all(
-      Array.from({ length: 12 }, () => enterSeniorCode(phone, otherCode(code), null, NOW)),
+      Array.from({ length: 12 }, () => enter(phone, otherCode(code), null, NOW)),
     );
     expect(tries.filter((result) => result === "wrong")).toHaveLength(4);
     expect(tries.filter((result) => result === "locked")).toHaveLength(8);
@@ -709,7 +710,7 @@ describe("door b: a code by text", () => {
     const results = async (phone: string, request: boolean) => {
       if (request) await requestSeniorCode(phone, null, NOW);
       const seen = [];
-      for (let i = 0; i < 6; i++) seen.push(await enterSeniorCode(phone, "000000", null, NOW));
+      for (let i = 0; i < 6; i++) seen.push(await enter(phone, "000000", null, NOW));
       return seen;
     };
     const expected = ["wrong", "wrong", "wrong", "wrong", "locked", "locked"];
@@ -720,11 +721,21 @@ describe("door b: a code by text", () => {
     if (code !== "000000") expect(await results(phone, false)).toEqual(expected);
   });
 
-  it("a code for nobody opens nothing, even if guessed", async () => {
+  it("asking for a number that matches nobody stores no code at all", async () => {
+    const phone = freshPhone();
+    await requestSeniorCode(phone, null, NOW);
+    const [row] = await db
+      .select()
+      .from(phoneOtps)
+      .where(eq(phoneOtps.phoneHash, hashPhone(phone)));
+    expect(row).toMatchObject({ codeHash: null, attempts: 0 });
+  });
+
+  it("a phone that matches nobody stores no code, so even the right six numbers open nothing", async () => {
     const phone = freshPhone();
     const { createOtp } = await import("@/lib/auth/otp");
-    const code = (await createOtp(db, phone, null, NOW))!;
-    expect(await enterSeniorCode(phone, code, null, NOW)).toBe("wrong");
+    const code = (await createOtp(db, phone, false, NOW))!;
+    expect(await enter(phone, code, null, NOW)).toBe("wrong");
     expect(jar.senior).toBeUndefined();
   });
 
@@ -749,7 +760,7 @@ describe("door b: a code by text", () => {
     const code = (await getCode(before.phone))!;
     await change(before);
     await change(after);
-    expect(await enterSeniorCode(before.phone, code, null, NOW)).toBe("wrong");
+    expect(await enter(before.phone, code, null, NOW)).toBe("wrong");
     expect(await getCode(after.phone)).toBeNull();
   });
 
@@ -760,12 +771,91 @@ describe("door b: a code by text", () => {
     expect(await getSeniorSession()).toBeNull();
   });
 
-  it("a number listed by two families gets no code: guessing could show the wrong family", async () => {
-    const phone = freshPhone();
-    await family({ phone });
-    expect(await getCode(phone)).not.toBeNull();
-    await family({ phone });
-    expect(await getCode(phone, at(2 * MIN))).toBeNull();
+  describe("a phone shared by two people", () => {
+    async function couple() {
+      const phone = freshPhone();
+      const [one, two] = [await family({ phone }), await family({ phone })];
+      await db
+        .update(parents)
+        .set({ fullName: "Robert Ellis" })
+        .where(eq(parents.id, two.parent.id));
+      const people = [
+        { id: one.senior.id, name: "Margaret Ellis" },
+        { id: two.senior.id, name: "Robert Ellis" },
+      ];
+      return { phone, one, two, people, code: (await getCode(phone))! };
+    }
+
+    it("gets a code, and the right code asks who is there, in name order", async () => {
+      const { phone, people, code } = await couple();
+      expect(texts().map((sms) => sms.to)).toEqual([phone]);
+      expect(await enterSeniorCode(phone, code, null, NOW)).toEqual({ status: "choose", people });
+      expect(jar.senior).toBeUndefined();
+    });
+
+    it("never shows the names to a wrong code", async () => {
+      const { phone, code } = await couple();
+      expect(await enterSeniorCode(phone, otherCode(code), null, NOW)).toEqual({ status: "wrong" });
+    });
+
+    it("choosing opens that person’s own family, and uses the code up", async () => {
+      const { phone, two, code } = await couple();
+      expect(await enter(phone, code, null, NOW, two.senior.id)).toBe("ok");
+      expect(await getSeniorSession()).toMatchObject({ parentId: two.parent.id, door: "otp" });
+      expect(await enter(phone, code, null, NOW, two.senior.id)).toBe("wrong");
+    });
+
+    it("being asked does not use up the code or a try", async () => {
+      const { phone, one, code } = await couple();
+      for (let i = 0; i < 3; i++) await enter(phone, otherCode(code), null, NOW);
+      for (let i = 0; i < 6; i++) expect(await enter(phone, code, null, NOW)).toBe("choose");
+      expect(await enter(phone, otherCode(code), null, NOW)).toBe("wrong");
+      expect(await enter(phone, code, null, NOW, one.senior.id)).toBe("ok");
+    });
+
+    it("someone else’s senior cannot be chosen, even with the right code", async () => {
+      const { phone, code } = await couple();
+      const stranger = await family();
+      expect(await enter(phone, code, null, NOW, stranger.senior.id)).toBe("choose");
+      expect(await enter(phone, code, null, NOW, randomUUID())).toBe("choose");
+      expect(jar.senior).toBeUndefined();
+    });
+
+    it("once one of them is gone, the code opens the other one directly", async () => {
+      const { phone, one, two, code } = await couple();
+      await db
+        .update(memberships)
+        .set({ status: "removed" })
+        .where(eq(memberships.id, two.senior.id));
+      expect(await enter(phone, code, null, NOW)).toBe("ok");
+      expect((await getSeniorSession())?.membershipId).toBe(one.senior.id);
+    });
+
+    it("each one’s session ends if the phone changes for that family", async () => {
+      const { phone, one, two, code } = await couple();
+      await enter(phone, code, null, NOW, one.senior.id);
+      const first = jar.senior;
+      await enter(phone, (await getCode(phone, at(MIN)))!, null, at(MIN), two.senior.id);
+      await db.update(parents).set({ phone: freshPhone() }).where(eq(parents.id, one.parent.id));
+      expect((await getSeniorSession())?.membershipId).toBe(two.senior.id);
+      jar.senior = first;
+      expect(await getSeniorSession()).toBeNull();
+    });
+
+    it("the route answers 409 with the names, and 200 once someone is chosen", async () => {
+      const { phone, two, people, code } = await couple();
+      const post = (body: object) =>
+        verifyRoute(
+          new Request("http://localhost/x", {
+            method: "POST",
+            body: JSON.stringify({ phone, code, ...body }),
+          }),
+        );
+      const asked = await post({});
+      expect([asked.status, await asked.json()]).toEqual([409, { choose: people }]);
+      expect((await post({ person: "not-an-id" })).status).toBe(400);
+      expect((await post({ person: two.senior.id })).status).toBe(200);
+    });
   });
 
   it("an Admin’s own phone does not get a senior code", async () => {
@@ -788,9 +878,9 @@ describe("door b: a code by text", () => {
 
   it("limits tries per connection, so many phones cannot be tried from one place", async () => {
     const ip = freshIp();
-    for (let i = 0; i < 60; i++) await enterSeniorCode(freshPhone(), "000000", ip);
+    for (let i = 0; i < 60; i++) await enter(freshPhone(), "000000", ip);
     const { phone } = await family();
-    expect(await enterSeniorCode(phone, (await getCode(phone))!, ip)).toBe("locked");
+    expect(await enter(phone, (await getCode(phone))!, ip)).toBe("locked");
   });
 
   it("the route says wrong as 401 and locked as 429, without saying why", async () => {
