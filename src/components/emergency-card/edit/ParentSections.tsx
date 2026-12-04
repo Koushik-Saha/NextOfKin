@@ -2,7 +2,7 @@
 
 import { Building2, FileSignature, IdCard } from "lucide-react";
 import { useState } from "react";
-import { send, uploadPhoto, type SaveResult } from "@/components/forms/api";
+import { send, uploadFile, uploadMessage, type SaveResult } from "@/components/forms/api";
 import { PhotoPicker, type PhotoState } from "@/components/forms/PhotoPicker";
 import { Segmented } from "@/components/forms/Segmented";
 import { SelectField } from "@/components/forms/SelectField";
@@ -48,7 +48,7 @@ export function ProfileSection({ parent }: Props) {
     const file = photo.file;
     try {
       setPhoto({ state: "uploading", file, progress: 0 });
-      const documentId = await uploadPhoto(parent.id, file, "photo", "Photo", (progress) =>
+      const documentId = await uploadFile(parent.id, file, "photo", "Photo", (progress) =>
         setPhoto({ state: "uploading", file, progress }),
       );
       const linked = await send(`/api/v1/parents/${parent.id}`, "PATCH", {
@@ -57,9 +57,11 @@ export function ProfileSection({ parent }: Props) {
       if (!linked.ok) throw new Error("link failed");
       setPhoto({ state: "uploaded", src: URL.createObjectURL(file) });
       return { ok: true, data: null };
-    } catch {
+    } catch (error) {
       setPhoto({ state: "failed", file });
-      form.setErrors({ photo: "The photo didn’t upload. Tap Retry to try again." });
+      form.setErrors({
+        photo: uploadMessage(error, "The photo didn’t upload. Tap Retry to try again."),
+      });
       return { ok: false, problem: navigator.onLine ? "fields" : "offline" };
     }
   }

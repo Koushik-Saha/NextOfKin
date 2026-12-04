@@ -1,3 +1,5 @@
+import { fileProblem, type UploadKind } from "@/lib/validation/documents";
+
 /** Every save is an explicit request. Nothing is ever queued to send later (medical data rule). */
 export type SaveResult<T = unknown> =
   | { ok: true; data: T }
@@ -35,39 +37,61 @@ export const SAVE_PROBLEMS = {
   fields: "Please check the highlighted fields.",
 } as const;
 
+/** A file that cannot be kept, with the words to show; trying again will not help. */
+export class FileProblem extends Error {}
+
+/** What to say when an upload fails: the file's own problem, or the given Retry message. */
+export const uploadMessage = (error: unknown, retry: string) =>
+  error instanceof FileProblem ? error.message : retry;
+
 /**
- * Uploads a photo straight to storage, reporting progress, and returns its document id. The parent
- * only points to it after this succeeds.
+ * The one uploader (Step 9, Spec §4): asks for a 10-minute signed PUT, sends the file straight to
+ * storage with progress, then creates the document from what storage reports. Returns the document
+ * id. Throws FileProblem for a file that can't be kept; anything else is worth a Retry.
  */
-export async function uploadPhoto(
+export async function uploadFile(
   parentId: string,
   file: File,
-  kind: "photo" | "insurance",
-  title: string,
+  kind: UploadKind,
+  label: string,
   onProgress: (percent: number) => void,
 ): Promise<string> {
+  const local = fileProblem(kind, file.type, file.size);
+  if (local) throw new FileProblem(local);
   const started = await send<{
-    documentId: string;
-    upload: { url: string; headers: Record<string, string> };
-  }>(`/api/v1/parents/${parentId}/documents`, "POST", {
+    uploadUrl: string;
+    headers: Record<string, string>;
+    fileUrl: string;
+  }>(`/api/v1/parents/${parentId}/documents/upload-url`, "POST", {
     kind,
-    title,
+    label,
     contentType: file.type,
     sizeBytes: file.size,
   });
-  if (!started.ok)
-    throw new Error(started.fields ? Object.values(started.fields)[0] : started.problem);
-  const { documentId, upload } = started.data;
+  if (!started.ok) {
+    if (started.fields?.file) throw new FileProblem(started.fields.file);
+    throw new Error(started.problem);
+  }
+  const { uploadUrl, headers, fileUrl } = started.data;
   await new Promise<void>((resolve, reject) => {
     const request = new XMLHttpRequest();
-    request.open("PUT", upload.url);
-    for (const [name, value] of Object.entries(upload.headers))
-      request.setRequestHeader(name, value);
+    request.open("PUT", uploadUrl);
+    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
     request.upload.onprogress = (event) =>
       event.lengthComputable && onProgress((event.loaded / event.total) * 100);
     request.onload = () => (request.status < 300 ? resolve() : reject(new Error("upload failed")));
     request.onerror = () => reject(new Error("upload failed"));
     request.send(file);
   });
-  return documentId;
+  onProgress(100);
+  const saved = await send<{ id: string }>(`/api/v1/parents/${parentId}/documents`, "POST", {
+    kind,
+    label,
+    fileUrl,
+  });
+  if (!saved.ok) {
+    if (saved.fields?.file) throw new FileProblem(saved.fields.file);
+    throw new Error(saved.problem);
+  }
+  return saved.data.id;
 }

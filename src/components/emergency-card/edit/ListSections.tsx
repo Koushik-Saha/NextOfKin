@@ -2,7 +2,7 @@
 
 import { BadgeCheck, Plus, Stethoscope, TriangleAlert, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { uploadPhoto } from "@/components/forms/api";
+import { uploadFile, uploadMessage } from "@/components/forms/api";
 import { PhotoPicker, type PhotoState } from "@/components/forms/PhotoPicker";
 import { Segmented } from "@/components/forms/Segmented";
 import { Btn } from "@/components/ui/Btn";
@@ -327,7 +327,7 @@ export function InsuranceEditor({ parent, plans }: { parent: WizardParent; plans
         const file = photo.file;
         try {
           setPhoto(row.key, side, { state: "uploading", file, progress: 0 });
-          const id = await uploadPhoto(
+          const id = await uploadFile(
             parent.id,
             file,
             "insurance",
@@ -336,11 +336,16 @@ export function InsuranceEditor({ parent, plans }: { parent: WizardParent; plans
           );
           setPhoto(row.key, side, { state: "uploaded", src: URL.createObjectURL(file) });
           values[side === "front" ? "frontDocumentId" : "backDocumentId"] = id;
-        } catch {
+        } catch (error) {
           setPhoto(row.key, side, { state: "failed", file });
           return {
             ok: false,
-            fields: { cardPhotos: "A card photo didn’t upload. Tap Retry to try again." },
+            fields: {
+              cardPhotos: uploadMessage(
+                error,
+                "A card photo didn’t upload. Tap Retry to try again.",
+              ),
+            },
           };
         }
       }

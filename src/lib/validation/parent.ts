@@ -243,16 +243,6 @@ export const inviteSchema = z.object({
   role: z.enum(["admin", "viewer"]),
 });
 
-export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic"] as const;
-export const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
-
-export const uploadSchema = z.object({
-  kind: z.enum(["photo", "insurance"]),
-  title: text(100, "Please name this document."),
-  contentType: z.enum(PHOTO_TYPES, { message: "Please choose a photo (JPEG, PNG, WebP or HEIC)." }),
-  sizeBytes: z.number().int().positive().max(MAX_PHOTO_BYTES, "Please choose a photo under 10 MB."),
-});
-
 /** Field messages, keyed the way the form names its fields (rows as "contacts.0.phone"). */
 export function fieldErrors(error: z.ZodError): Record<string, string> {
   const fields: Record<string, string> = {};

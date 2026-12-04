@@ -2,7 +2,7 @@
 
 import { BadgeCheck, Plus, Stethoscope, Users } from "lucide-react";
 import { useState, type DragEvent } from "react";
-import { send, uploadPhoto, type SaveResult } from "@/components/forms/api";
+import { send, uploadFile, uploadMessage, type SaveResult } from "@/components/forms/api";
 import { PhotoPicker, type PhotoState } from "@/components/forms/PhotoPicker";
 import { Segmented } from "@/components/forms/Segmented";
 import { WizardFrame, stepUrl } from "@/components/forms/WizardFrame";
@@ -98,12 +98,12 @@ export function ContactsStep({ parent }: { parent: WizardParent }) {
     state: PhotoState,
     side: "front" | "back",
     set: (s: PhotoState) => void,
-  ): Promise<string | null | "failed"> {
+  ): Promise<string | null | { failed: string }> {
     if (state.state !== "picked" && state.state !== "failed") return cardIds[side];
     const file = state.file;
     try {
       set({ state: "uploading", file, progress: 0 });
-      const id = await uploadPhoto(
+      const id = await uploadFile(
         parent.id,
         file,
         "insurance",
@@ -113,9 +113,11 @@ export function ContactsStep({ parent }: { parent: WizardParent }) {
       set({ state: "uploaded", src: URL.createObjectURL(file) });
       setCardIds((ids) => ({ ...ids, [side]: id }));
       return id;
-    } catch {
+    } catch (error) {
       set({ state: "failed", file });
-      return "failed";
+      return {
+        failed: uploadMessage(error, "A card photo didn’t upload. Tap Retry to try again."),
+      };
     }
   }
 
@@ -132,12 +134,16 @@ export function ContactsStep({ parent }: { parent: WizardParent }) {
         return result;
       }
     }
-    const frontId = await uploadCard(front, "front", setFront);
-    const backId = await uploadCard(back, "back", setBack);
-    if (frontId === "failed" || backId === "failed") {
-      setErrors({ cardPhotos: "A card photo didn’t upload. Tap Retry to try again." });
-      return { ok: false, problem: "fields" };
+    const frontResult = await uploadCard(front, "front", setFront);
+    const backResult = await uploadCard(back, "back", setBack);
+    for (const result of [frontResult, backResult]) {
+      if (result !== null && typeof result === "object") {
+        setErrors({ cardPhotos: result.failed });
+        return { ok: false, problem: "fields" };
+      }
     }
+    const frontId = frontResult as string | null;
+    const backId = backResult as string | null;
     const empty =
       !cover.kind &&
       !cover.planName.trim() &&

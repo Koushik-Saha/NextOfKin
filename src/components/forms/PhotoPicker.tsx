@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { PhotoSlot } from "@/components/ui/PhotoSlot";
-import { PHOTO_TYPES } from "@/lib/validation/parent";
+import { PHOTO_TYPES } from "@/lib/validation/documents";
 
 export type PhotoState =
   | { state: "empty" }

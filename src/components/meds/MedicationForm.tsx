@@ -2,7 +2,7 @@
 
 import { X } from "lucide-react";
 import { useState } from "react";
-import { send, SAVE_PROBLEMS, uploadPhoto } from "@/components/forms/api";
+import { send, SAVE_PROBLEMS, uploadFile, uploadMessage } from "@/components/forms/api";
 import { PhotoPicker, type PhotoState } from "@/components/forms/PhotoPicker";
 import { SelectField } from "@/components/forms/SelectField";
 import { Banner } from "@/components/ui/Banner";
@@ -179,7 +179,7 @@ export function MedicationForm({
       const file = photo.file;
       try {
         onDraft({ ...draft, photo: { state: "uploading", file, progress: 0 } });
-        bottleDocumentId = await uploadPhoto(
+        bottleDocumentId = await uploadFile(
           parentId,
           file,
           "photo",
@@ -188,10 +188,12 @@ export function MedicationForm({
         );
         setUploadedPhoto(bottleDocumentId);
         onDraft({ ...draft, photo: { state: "uploaded", src: URL.createObjectURL(file) } });
-      } catch {
+      } catch (error) {
         setSaving(false);
         onDraft({ ...draft, photo: { state: "failed", file } });
-        setErrors({ photo: "The photo didn’t upload. Tap Retry, then save again." });
+        setErrors({
+          photo: uploadMessage(error, "The photo didn’t upload. Tap Retry, then save again."),
+        });
         setProblem(navigator.onLine ? "failed" : "offline");
         return false;
       }

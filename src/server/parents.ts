@@ -19,6 +19,7 @@ import { newSeniorLink } from "@/lib/auth/senior-keys";
 import type { CurrentUser } from "@/lib/auth/session";
 import { getDb, type DbOrTx } from "@/lib/db";
 import { createDownloadUrl, objectExists } from "@/lib/storage";
+import { FILE_MESSAGES, PHOTO_TYPES } from "@/lib/validation/documents";
 import type {
   allergySchema,
   conditionSchema,
@@ -279,13 +280,16 @@ export async function checkDocument(
   field: string,
 ) {
   const [doc] = await db
-    .select({ key: documents.storageKey })
+    .select({ key: documents.storageKey, contentType: documents.contentType })
     .from(documents)
     .where(
       and(eq(documents.id, documentId), eq(documents.parentId, parentId), eq(documents.kind, kind)),
     );
   if (!doc || !(await objectExists(doc.key)))
     throw new FieldProblem({ [field]: "That photo didn’t finish uploading. Please try again." });
+  // Photo slots show the file as a picture, so an insurance PDF from Documents can't fill one.
+  if (!(PHOTO_TYPES as readonly string[]).includes(doc.contentType))
+    throw new FieldProblem({ [field]: FILE_MESSAGES.photoType });
 }
 
 /** PATCH /parents/:id. Only the keys that were sent change. The caller must be an Admin. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { send, uploadPhoto, type SaveResult } from "@/components/forms/api";
+import { send, uploadFile, uploadMessage, type SaveResult } from "@/components/forms/api";
 import { PhotoPicker, type PhotoState } from "@/components/forms/PhotoPicker";
 import { SelectField } from "@/components/forms/SelectField";
 import { TextArea } from "@/components/forms/TextArea";
@@ -56,7 +56,7 @@ export function ProfileStep({ parent }: Props) {
       const file = photo.file;
       try {
         setPhoto({ state: "uploading", file, progress: 0 });
-        const documentId = await uploadPhoto(id, file, "photo", "Photo", (progress) =>
+        const documentId = await uploadFile(id, file, "photo", "Photo", (progress) =>
           setPhoto({ state: "uploading", file, progress }),
         );
         const linked = await send(`/api/v1/parents/${id}`, "PATCH", {
@@ -64,10 +64,10 @@ export function ProfileStep({ parent }: Props) {
         });
         if (!linked.ok) throw new Error("link failed");
         setPhoto({ state: "uploaded", src: URL.createObjectURL(file) });
-      } catch {
+      } catch (error) {
         setPhoto({ state: "failed", file });
         setErrors({
-          photo: "The photo didn’t upload. Tap Retry to try again.",
+          photo: uploadMessage(error, "The photo didn’t upload. Tap Retry to try again."),
         });
         return { ok: false, problem: "fields" };
       }

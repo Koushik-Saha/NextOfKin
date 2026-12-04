@@ -1,4 +1,4 @@
-import { MAX_PHOTO_BYTES } from "@/lib/validation/parent";
+import { MAX_FILE_BYTES } from "@/lib/validation/documents";
 import { localStorage } from "@/lib/storage";
 
 // Development and tests only (route.dev.ts is not part of production builds): stands in for S3.
@@ -12,7 +12,7 @@ export async function PUT(request: Request, { params }: Context) {
     return new Response(null, { status: 403 });
   }
   const body = new Uint8Array(await request.arrayBuffer());
-  if (body.byteLength === 0 || body.byteLength > MAX_PHOTO_BYTES)
+  if (body.byteLength === 0 || body.byteLength > MAX_FILE_BYTES)
     return new Response(null, { status: 413 });
   await localStorage.write(
     key,

@@ -6,14 +6,12 @@ import { GET as getRoute, PATCH as patchRoute } from "@/app/api/v1/parents/[id]/
 import { PUT as putAllergies } from "@/app/api/v1/parents/[id]/allergies/route";
 import { PUT as putConditions } from "@/app/api/v1/parents/[id]/conditions/route";
 import { PUT as putDoctors } from "@/app/api/v1/parents/[id]/doctors/route";
-import { POST as startUploadRoute } from "@/app/api/v1/parents/[id]/documents/route";
 import { PUT as putContacts } from "@/app/api/v1/parents/[id]/emergency-contacts/route";
 import { PUT as putInsurance } from "@/app/api/v1/parents/[id]/insurance/route";
 import { POST as inviteRoute } from "@/app/api/v1/parents/[id]/invites/route";
 import { POST as addMedRoute } from "@/app/api/v1/parents/[id]/medications/route";
 import { PATCH as stopMedRoute } from "@/app/api/v1/parents/[id]/medications/[medicationId]/route";
 import { POST as seniorLinkRoute } from "@/app/api/v1/parents/[id]/senior-link/route";
-import { PUT as devStoragePut } from "@/app/api/dev/storage/[...key]/route.dev";
 import * as s from "@/db/schema";
 import { createSession, getSeniorSession, setSessionCookie } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
@@ -22,6 +20,7 @@ import { freshness } from "@/server/card";
 import { todayStatus } from "@/server/checkin-status";
 import { openSeniorLink } from "@/server/senior";
 import { jar } from "../support/cookie-jar";
+import { askToUpload, putBytes, saveDocument, upload } from "../support/uploads";
 
 vi.mock("next/headers", () => ({ cookies: async () => jar }));
 
@@ -215,14 +214,7 @@ describe("who may read and change a parent", () => {
         () =>
           stopMedRoute(json("PATCH", { active: false }), ctx({ id, medicationId: randomUUID() })),
       ],
-      [
-        "upload",
-        () =>
-          startUploadRoute(
-            json("POST", { kind: "photo", title: "P", contentType: "image/png", sizeBytes: 3 }),
-            ctx({ id }),
-          ),
-      ],
+      ["upload", () => askToUpload(id, { kind: "photo", label: "P" })],
       ["invite", () => inviteRoute(json("POST", { name: "Ana", role: "admin" }), ctx({ id }))],
       ["senior link", () => seniorLinkRoute(json("POST"), ctx({ id }))],
     ];
@@ -564,17 +556,8 @@ describe("each wizard step writes exactly its columns", () => {
   it("step 4, insurance with both card photos, once their files exist", async () => {
     await signIn();
     const { id } = await create();
-    const upload = async (title: string, put = true) => {
-      const started = await (
-        await startUploadRoute(
-          json("POST", { kind: "insurance", title, contentType: "image/jpeg", sizeBytes: 3 }),
-          ctx({ id }),
-        )
-      ).json();
-      if (put) await putFile(started.upload.url);
-      return started.documentId as string;
-    };
-    const missing = await upload("front", false);
+    const card = (label: string) => upload(id, { kind: "insurance", label });
+    const missing = randomUUID();
     const cover = {
       kind: "medicare",
       planName: "Medicare",
@@ -588,7 +571,7 @@ describe("each wizard step writes exactly its columns", () => {
       { frontDocumentId: "That photo didn’t finish uploading. Please try again." },
     ]);
 
-    const [front, back] = [await upload("front"), await upload("back")];
+    const [front, back] = [await card("front"), await card("back")];
     expect(
       (
         await putInsurance(
@@ -677,122 +660,90 @@ describe("each wizard step writes exactly its columns", () => {
   });
 });
 
-async function putFile(url: string) {
-  const { pathname, searchParams } = new URL(url, "http://localhost");
-  const key = pathname.replace("/api/dev/storage/", "").split("/");
-  const request = new Request(`http://localhost${pathname}?${searchParams}`, {
-    method: "PUT",
-    body: new Uint8Array([1, 2, 3]),
-    headers: { "content-type": "image/jpeg" },
-  });
-  const response = await devStoragePut(request, ctx({ key }));
-  expect(response.status).toBe(200);
-}
-
 describe("photos", () => {
-  it("a photo is linked only after its file was uploaded, and only to its own parent", async () => {
+  it("a document exists only once its file is in storage, and links only to its own parent", async () => {
     await signIn();
     const { id } = await create();
-    const started = await (
-      await startUploadRoute(
-        json("POST", { kind: "photo", title: "Photo", contentType: "image/png", sizeBytes: 3 }),
-        ctx({ id }),
-      )
-    ).json();
+    const asked = await (await askToUpload(id, { kind: "photo", label: "Photo" })).json();
+    // Saved before the file arrived: refused, and nothing is created.
+    const early = await saveDocument(id, { kind: "photo", label: "Photo", fileUrl: asked.fileUrl });
+    expect(early.status).toBe(422);
+    expect((await early.json()).fields.file).toBe(
+      "That file didn’t finish uploading. Please try again.",
+    );
+    expect(await db.select().from(s.documents).where(eq(s.documents.parentId, id))).toEqual([]);
+
+    expect((await putBytes(asked.uploadUrl)).status).toBe(200);
+    const saved = await saveDocument(id, { kind: "photo", label: "Photo", fileUrl: asked.fileUrl });
+    expect(saved.status).toBe(201);
+    const { id: documentId } = await saved.json();
     expect(
-      (await patchRoute(json("PATCH", { photoDocumentId: started.documentId }), ctx({ id })))
-        .status,
-    ).toBe(422);
-    await putFile(started.upload.url);
-    expect(
-      (await patchRoute(json("PATCH", { photoDocumentId: started.documentId }), ctx({ id })))
-        .status,
+      (await patchRoute(json("PATCH", { photoDocumentId: documentId }), ctx({ id }))).status,
     ).toBe(200);
     const view = await (await getRoute(json("GET"), ctx({ id }))).json();
     expect(view.photoUrl).toMatch(
-      new RegExp(`^/api/dev/storage/parents/${id}/${started.documentId}\\?expires=\\d+&sig=`),
+      new RegExp(`^/api/dev/storage/parents/${id}/[0-9a-f-]{36}\\?expires=\\d+&sig=`),
     );
 
     const other = await create();
     expect(
-      (
-        await patchRoute(
-          json("PATCH", { photoDocumentId: started.documentId }),
-          ctx({ id: other.id }),
-        )
-      ).status,
+      (await patchRoute(json("PATCH", { photoDocumentId: documentId }), ctx({ id: other.id })))
+        .status,
+    ).toBe(422);
+    expect(
+      (await patchRoute(json("PATCH", { photoDocumentId: randomUUID() }), ctx({ id }))).status,
     ).toBe(422);
   });
 
-  it.each([
-    [
-      { contentType: "application/pdf", sizeBytes: 3 },
-      "Please choose a photo (JPEG, PNG, WebP or HEIC).",
-    ],
-    [
-      { contentType: "image/jpeg", sizeBytes: 11 * 1024 * 1024 },
-      "Please choose a photo under 10 MB.",
-    ],
-  ])("refuses %j", async (file, message) => {
+  it("a photo slot refuses a PDF, even one saved as an insurance document", async () => {
     await signIn();
     const { id } = await create();
+    const pdf = await upload(id, {
+      kind: "insurance",
+      label: "Insurance card",
+      contentType: "application/pdf",
+    });
     const [status, body] = await read(
-      await startUploadRoute(json("POST", { kind: "photo", title: "Photo", ...file }), ctx({ id })),
+      await putInsurance(
+        json("PUT", { kind: "medicare", planName: "Medicare", frontDocumentId: pdf }),
+        ctx({ id }),
+      ),
     );
-    expect(status).toBe(422);
-    expect(Object.values(body.fields)).toEqual([message]);
+    expect([status, body.fields]).toEqual([
+      422,
+      { frontDocumentId: "Please choose a photo (JPEG, PNG, WebP or HEIC)." },
+    ]);
   });
 
-  it("an upload link stops working after 5 minutes", async () => {
+  it("an upload link stops working after 10 minutes", async () => {
     await signIn();
     const { id } = await create();
-    const started = await (
-      await startUploadRoute(
-        json("POST", { kind: "photo", title: "Photo", contentType: "image/png", sizeBytes: 3 }),
-        ctx({ id }),
-      )
-    ).json();
-    const { pathname, search } = new URL(started.upload.url, "http://localhost");
-    const key = pathname.replace("/api/dev/storage/", "").split("/");
-    const put = () =>
-      devStoragePut(
-        new Request(`http://localhost${pathname}${search}`, {
-          method: "PUT",
-          body: new Uint8Array([1]),
-        }),
-        ctx({ key }),
-      );
-    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 5 * 60_000 + 1000 });
+    const asked = await (await askToUpload(id, { kind: "photo", label: "Photo" })).json();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * 60_000 + 1000 });
     try {
-      expect((await put()).status).toBe(403);
+      expect((await putBytes(asked.uploadUrl)).status).toBe(403);
     } finally {
       vi.useRealTimers();
     }
-    expect((await put()).status).toBe(200);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 9 * 60_000 });
+    try {
+      expect((await putBytes(asked.uploadUrl)).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("the stand-in for S3 refuses a wrong or expired signature", async () => {
     await signIn();
     const { id } = await create();
-    const started = await (
-      await startUploadRoute(
-        json("POST", { kind: "photo", title: "Photo", contentType: "image/png", sizeBytes: 3 }),
-        ctx({ id }),
-      )
-    ).json();
-    const { pathname } = new URL(started.upload.url, "http://localhost");
-    const key = pathname.replace("/api/dev/storage/", "").split("/");
+    const asked = await (await askToUpload(id, { kind: "photo", label: "Photo" })).json();
+    const { pathname, searchParams } = new URL(asked.uploadUrl, "http://localhost");
     for (const query of [
       "",
       "?expires=9999999999999&sig=x",
-      `?expires=1&sig=${new URL(started.upload.url, "http://x").searchParams.get("sig")}`,
-    ]) {
-      const request = new Request(`http://localhost${pathname}${query}`, {
-        method: "PUT",
-        body: new Uint8Array([1]),
-      });
-      expect((await devStoragePut(request, ctx({ key }))).status).toBe(403);
-    }
+      `?expires=1&sig=${searchParams.get("sig")}`,
+    ])
+      expect((await putBytes(`${pathname}${query}`)).status).toBe(403);
   });
 });
 

@@ -3,11 +3,9 @@ import { and, eq, like } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as createRoute } from "@/app/api/v1/parents/route";
 import { PATCH as patchParent } from "@/app/api/v1/parents/[id]/route";
-import { POST as startUploadRoute } from "@/app/api/v1/parents/[id]/documents/route";
 import * as doctorsList from "@/app/api/v1/parents/[id]/doctors/route";
 import * as medsList from "@/app/api/v1/parents/[id]/medications/route";
 import * as medRow from "@/app/api/v1/parents/[id]/medications/[medicationId]/route";
-import { PUT as devStoragePut } from "@/app/api/dev/storage/[...key]/route.dev";
 import { formatTime, shortDate } from "@/components/meds/format";
 import * as s from "@/db/schema";
 import { createSession, setSessionCookie } from "@/lib/auth/session";
@@ -16,6 +14,7 @@ import { duplicateMedication } from "@/lib/validation/parent";
 import { getEmergencyCard } from "@/server/emergency-card";
 import { getMedications } from "@/server/medications";
 import { jar } from "../support/cookie-jar";
+import { upload } from "../support/uploads";
 
 vi.mock("next/headers", () => ({ cookies: async () => jar }));
 
@@ -212,45 +211,26 @@ describe("editing (PATCH /medications/:id)", () => {
     expect((await medRows(theirs))[0]).toMatchObject({ name: "Lisinopril", active: true });
   });
 
-  it("a bottle photo is linked only once its file was really uploaded", async () => {
+  it("a bottle photo must be a real, uploaded photo of this parent", async () => {
     await signIn();
     const id = await create();
-    const started = await (
-      await call(
-        startUploadRoute,
-        "POST",
-        { id },
-        { kind: "photo", title: "Bottle: Lisinopril", contentType: "image/png", sizeBytes: 3 },
-      )
-    ).json();
     const early = await call(
       medsList.POST,
       "POST",
       { id },
       {
         ...LISINOPRIL,
-        bottleDocumentId: started.documentId,
+        bottleDocumentId: randomUUID(),
       },
     );
     expect(early.status).toBe(422);
     expect((await early.json()).fields.bottleDocumentId).toMatch(/didn’t finish uploading/);
     expect(await medRows(id)).toEqual([]);
 
-    const { pathname, searchParams } = new URL(started.upload.url, "http://localhost");
-    const put = await devStoragePut(
-      new Request(`http://localhost${pathname}?${searchParams}`, {
-        method: "PUT",
-        body: new Uint8Array([1, 2, 3]),
-        headers: { "content-type": "image/png" },
-      }),
-      { params: Promise.resolve({ key: pathname.replace("/api/dev/storage/", "").split("/") }) },
-    );
-    expect(put.status).toBe(200);
-    await addMed(id, { ...LISINOPRIL, bottleDocumentId: started.documentId });
+    const bottle = await upload(id, { kind: "photo", label: "Bottle: Lisinopril" });
+    await addMed(id, { ...LISINOPRIL, bottleDocumentId: bottle });
     const [med] = (await getMedications(id))!.active;
-    expect(med.bottlePhotoUrl).toMatch(
-      new RegExp(`^/api/dev/storage/parents/${id}/${started.documentId}\\?`),
-    );
+    expect(med.bottlePhotoUrl).toMatch(/^\/api\/dev\/storage\/parents\/[0-9a-f-/]+\?expires=/);
   });
 });
 

@@ -1,6 +1,7 @@
-import { mkdir, stat, writeFile, readFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
@@ -12,7 +13,9 @@ import { keyedHash, safeEqual } from "@/lib/auth/crypto";
 // Files never pass through the app: the browser uploads to, and reads from, short-lived signed URLs.
 // For local work and tests, STORAGE_LOCAL_DIR stands in for S3. It is never honored in production.
 
-const URL_SECONDS = 300;
+/** Spec §4 (Step 9): an upload link lasts 10 minutes, a read link 15. */
+export const UPLOAD_SECONDS = 600;
+export const DOWNLOAD_SECONDS = 900;
 const KEY = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
 
 export type Upload = { url: string; headers: Record<string, string> };
@@ -37,7 +40,7 @@ const localSignature = (method: string, key: string, expires: number) =>
   keyedHash("SESSION_SECRET", "local-storage", `${method}:${key}:${expires}`);
 
 function localUrl(method: "PUT" | "GET", key: string): string {
-  const expires = Date.now() + URL_SECONDS * 1000;
+  const expires = Date.now() + (method === "PUT" ? UPLOAD_SECONDS : DOWNLOAD_SECONDS) * 1000;
   return `/api/dev/storage/${key}?expires=${expires}&sig=${localSignature(method, key, expires)}`;
 }
 
@@ -56,7 +59,7 @@ export async function createUploadUrl(
     ContentType: contentType,
     ContentLength: sizeBytes,
   });
-  return { url: await getSignedUrl(client, command, { expiresIn: URL_SECONDS }), headers };
+  return { url: await getSignedUrl(client, command, { expiresIn: UPLOAD_SECONDS }), headers };
 }
 
 export async function createDownloadUrl(key: string): Promise<string> {
@@ -64,7 +67,7 @@ export async function createDownloadUrl(key: string): Promise<string> {
   if (localDir()) return localUrl("GET", key);
   const { client, bucket } = s3();
   return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), {
-    expiresIn: URL_SECONDS,
+    expiresIn: DOWNLOAD_SECONDS,
   });
 }
 
@@ -82,6 +85,47 @@ export async function objectExists(key: string): Promise<boolean> {
     () => true,
     () => false,
   );
+}
+
+/**
+ * What storage itself says about an uploaded file: its type and size, not what the browser
+ * claimed when asking to upload. null when there is no such file.
+ */
+export async function objectInfo(
+  key: string,
+): Promise<{ contentType: string; sizeBytes: number } | null> {
+  checkKey(key);
+  const dir = localDir();
+  if (dir) {
+    const file = path.join(dir, key);
+    try {
+      const [info, contentType] = await Promise.all([stat(file), readFile(`${file}.type`, "utf8")]);
+      return { contentType, sizeBytes: info.size };
+    } catch {
+      return null;
+    }
+  }
+  const { client, bucket } = s3();
+  try {
+    const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    return { contentType: head.ContentType ?? "", sizeBytes: head.ContentLength ?? 0 };
+  } catch {
+    return null;
+  }
+}
+
+/** Removes the file for good. Removing one that is already gone is not an error. */
+export async function deleteObject(key: string): Promise<void> {
+  checkKey(key);
+  const dir = localDir();
+  if (dir) {
+    const file = path.join(dir, key);
+    await rm(file, { force: true });
+    await rm(`${file}.type`, { force: true });
+    return;
+  }
+  const { client, bucket } = s3();
+  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
 }
 
 /** The local stand-in for S3's signed URLs. Used only by the development-only storage route. */
