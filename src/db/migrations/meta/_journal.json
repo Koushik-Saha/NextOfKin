@@ -43,6 +43,13 @@
       "when": 1796412067890,
       "tag": "0005_medication_times_bottle",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796419175432,
+      "tag": "0006_membership_invite_consent",
+      "breakpoints": true
     }
   ]
 }

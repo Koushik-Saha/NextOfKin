@@ -3,7 +3,7 @@ import { requireMembership } from "@/lib/auth/session";
 import { inviteSchema } from "@/lib/validation/parent";
 import { createInvite } from "@/server/invites";
 
-/** The invite link is in this answer only. */
+/** Spec §4: {role} -> {inviteUrl}. The link is in this answer only; only its hash is kept. */
 export const POST = guarded(
   async (request: Request, { params }: RouteContext<"/api/v1/parents/[id]/invites">) => {
     const { id } = await params;

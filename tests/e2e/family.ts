@@ -23,11 +23,21 @@ export async function sql<T = Record<string, string>>(
 const randomAddress = () => `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
 
 export async function signIn(page: Page): Promise<string> {
+  await page.goto("/login");
+  const id = await signInHere(page);
+  await expect(page).toHaveURL("/dashboard");
+  return id;
+}
+
+/**
+ * Finishes signing in from the sign-in page already on screen (which may carry a return address),
+ * as a new account, by the real email link. Returns the account's id.
+ */
+export async function signInHere(page: Page): Promise<string> {
   const email = `${randomUUID()}@example.com`;
   // Each person signs in from their own address, as families do: the per-address limit (20 an
   // hour) is for one home or hospital, not for a whole test run from one computer.
   await page.context().setExtraHTTPHeaders({ "X-Forwarded-For": randomAddress() });
-  await page.goto("/login");
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await expect(page.getByText("Check your inbox")).toBeVisible();
@@ -38,7 +48,7 @@ export async function signIn(page: Page): Promise<string> {
     )
     .find((m) => m.to === email)!;
   await page.goto(/http\S+/.exec(mail.text)![0]);
-  await expect(page).toHaveURL("/dashboard");
+  await expect(page).not.toHaveURL(/\/login|\/api\//);
   const [user] = await sql("select id from users where email = $1", [email]);
   return user.id;
 }

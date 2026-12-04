@@ -237,11 +237,14 @@ export function patchOf<T extends z.ZodObject>(schema: T) {
   });
 }
 
+/** Spec §4 sends only the role. A name helps the "Invited — waiting" row say who it is for. */
 export const inviteSchema = z.object({
-  name: text(60, "Please add their name, like Cousin Ana."),
+  role: z.enum(["admin", "viewer"], { message: "Please choose Viewer or Admin." }),
+  name: optionalText(60),
   relationship: optionalText(50),
-  role: z.enum(["admin", "viewer"]),
 });
+
+export const roleSchema = z.object({ role: z.enum(["admin", "viewer"]) }).strict();
 
 /** Field messages, keyed the way the form names its fields (rows as "contacts.0.phone"). */
 export function fieldErrors(error: z.ZodError): Record<string, string> {

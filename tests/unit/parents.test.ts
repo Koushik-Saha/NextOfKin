@@ -11,7 +11,7 @@ import { PUT as putInsurance } from "@/app/api/v1/parents/[id]/insurance/route";
 import { POST as inviteRoute } from "@/app/api/v1/parents/[id]/invites/route";
 import { POST as addMedRoute } from "@/app/api/v1/parents/[id]/medications/route";
 import { PATCH as stopMedRoute } from "@/app/api/v1/parents/[id]/medications/[medicationId]/route";
-import { POST as seniorLinkRoute } from "@/app/api/v1/parents/[id]/senior-link/route";
+import { POST as seniorLinkRoute } from "@/app/api/v1/parents/[id]/senior-link/regenerate/route";
 import * as s from "@/db/schema";
 import { createSession, getSeniorSession, setSessionCookie } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
@@ -625,7 +625,7 @@ describe("each wizard step writes exactly its columns", () => {
       ),
     );
     expect(status).toBe(201);
-    const token = new URL(body.url).pathname.split("/").at(-1)!;
+    const token = new URL(body.inviteUrl).pathname.split("/").at(-1)!;
     const [invite] = await db
       .select()
       .from(s.memberships)

@@ -138,6 +138,11 @@ export const memberships = pgTable(
     invitedName: text("invited_name"),
     inviteTokenHash: text("invite_token_hash").unique(),
     inviteExpiresAt: instant("invite_expires_at"),
+    // Step 10: who sent the invite (S04 names them), and when it was accepted (consent).
+    invitedByUserId: uuid("invited_by_user_id").references((): AnyPgColumn => users.id, {
+      onDelete: "set null",
+    }),
+    consentAt: instant("consent_at"),
     /** The senior's personal check-in link. Clearing or replacing it revokes the link. */
     linkTokenHash: text("link_token_hash").unique(),
     notifyPush: flag("notify_push", false),

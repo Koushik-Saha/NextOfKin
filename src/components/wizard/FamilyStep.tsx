@@ -1,10 +1,11 @@
 "use client";
 
-import { Copy, Home, Link2, UserPlus } from "lucide-react";
+import { Home, Link2, UserPlus } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { send, SAVE_PROBLEMS, type SaveResult } from "@/components/forms/api";
 import { Segmented } from "@/components/forms/Segmented";
+import { CopyButton } from "@/components/forms/CopyButton";
 import { WizardFrame, stepUrl } from "@/components/forms/WizardFrame";
 import { Banner } from "@/components/ui/Banner";
 import { Btn } from "@/components/ui/Btn";
@@ -31,23 +32,6 @@ const GRACE = [
   { value: "120", label: "2 hours" },
   { value: "240", label: "4 hours" },
 ] as const;
-
-function CopyButton({ text, what }: { text: string; what: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <Btn
-      variant="secondary"
-      icon={<Copy />}
-      label={copied ? "Copied" : `Copy ${what}`}
-      onClick={() =>
-        void navigator.clipboard.writeText(text).then(
-          () => setCopied(true),
-          () => setCopied(false),
-        )
-      }
-    />
-  );
-}
 
 /** The QR code in the page's own ink and card colors, so no color is written here. */
 function QrCode({ text, label }: { text: string; label: string }) {
@@ -110,7 +94,7 @@ export function FamilyStep({ parent }: { parent: WizardParent }) {
     }
     setInviteErrors({});
     setBusy("invite");
-    const made = await send<{ url: string }>(
+    const made = await send<{ inviteUrl: string }>(
       `/api/v1/parents/${parent.id}/invites`,
       "POST",
       parsed.data,
@@ -120,7 +104,10 @@ export function FamilyStep({ parent }: { parent: WizardParent }) {
       if (made.fields) setInviteErrors(made.fields);
       return setInviteProblem(made.problem);
     }
-    setInvites((list) => [...list, { name: parsed.data.name, url: made.data.url }]);
+    setInvites((list) => [
+      ...list,
+      { name: parsed.data.name ?? "Your invite", url: made.data.inviteUrl },
+    ]);
     setInvite({ name: "", relationship: "", role: null });
   }
 
@@ -128,7 +115,7 @@ export function FamilyStep({ parent }: { parent: WizardParent }) {
     setBusy("link");
     setLinkProblem(undefined);
     const made = await send<{ seniorLink: string }>(
-      `/api/v1/parents/${parent.id}/senior-link`,
+      `/api/v1/parents/${parent.id}/senior-link/regenerate`,
       "POST",
     );
     setBusy(undefined);
