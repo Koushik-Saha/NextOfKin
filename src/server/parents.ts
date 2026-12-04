@@ -25,7 +25,6 @@ import type {
   doctorSchema,
   emergencyContactSchema,
   insuranceSchema,
-  medicationSchema,
   parentPatchSchema,
   profileSchema,
 } from "@/lib/validation/parent";
@@ -479,65 +478,6 @@ export async function saveInsurance(
     }
     await touchCard(tx, parentId, actor.id);
     await audit(tx, parentId, actor.id, "card.edited");
-  });
-}
-
-export async function addMedication(
-  parentId: string,
-  actor: CurrentUser,
-  med: Input<typeof medicationSchema>,
-) {
-  const db = getDb();
-  if (med.doctorId) {
-    const [doctor] = await db
-      .select({ id: doctors.id })
-      .from(doctors)
-      .where(and(eq(doctors.id, med.doctorId), eq(doctors.parentId, parentId)));
-    if (!doctor)
-      throw new FieldProblem({ doctorId: "Please choose one of your parent’s doctors." });
-  }
-  return db.transaction(async (tx) => {
-    const [row] = await tx
-      .insert(medications)
-      .values({
-        parentId,
-        name: med.name,
-        dose: med.dose,
-        schedule: med.schedule,
-        purpose: med.purpose ?? null,
-        doctorId: med.doctorId ?? null,
-      })
-      .returning({ id: medications.id });
-    // A real medication makes "No regular medications" untrue.
-    await tx.update(parents).set({ noRegularMeds: false }).where(eq(parents.id, parentId));
-    await touchCard(tx, parentId, actor.id, true);
-    await audit(tx, parentId, actor.id, "medication.added");
-    return row.id;
-  });
-}
-
-/** Stopping a medication never deletes it: it moves to history and leaves the card. */
-export async function stopMedication(
-  parentId: string,
-  actor: CurrentUser,
-  medicationId: string,
-): Promise<boolean> {
-  return getDb().transaction(async (tx) => {
-    const [row] = await tx
-      .update(medications)
-      .set({ active: false, stoppedAt: new Date() })
-      .where(
-        and(
-          eq(medications.id, medicationId),
-          eq(medications.parentId, parentId),
-          eq(medications.active, true),
-        ),
-      )
-      .returning({ id: medications.id });
-    if (!row) return false;
-    await touchCard(tx, parentId, actor.id, true);
-    await audit(tx, parentId, actor.id, "medication.stopped");
-    return true;
   });
 }
 

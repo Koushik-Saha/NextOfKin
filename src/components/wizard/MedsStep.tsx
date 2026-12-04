@@ -70,9 +70,8 @@ export function MedsStep({ parent }: { parent: WizardParent }) {
             setDraft(next);
             setUnsaved(false);
           }}
-          onAdded={(med) =>
-            setMeds((rows) => [...rows, { ...med, doctorId: null, active: true, stoppedAt: null }])
-          }
+          list={[...meds, ...parent.medications.filter((med) => !med.active)]}
+          onSaved={(med) => setMeds((rows) => [...rows, { ...med, active: true, stoppedAt: null }])}
         />
       )}
       {unsaved && (

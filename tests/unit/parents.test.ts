@@ -450,14 +450,18 @@ describe("each wizard step writes exactly its columns", () => {
     const stopped = await byId(s.medications, medId);
     expect(stopped.active).toBe(false);
     expect(stopped.stoppedAt).toBeInstanceOf(Date);
+    // Stopping it again changes nothing, not even when it was stopped (Step 8).
     expect(
       (await stopMedRoute(json("PATCH", { active: false }), ctx({ id, medicationId: medId })))
         .status,
-    ).toBe(404);
+    ).toBe(204);
+    expect((await byId(s.medications, medId)).stoppedAt).toEqual(stopped.stoppedAt);
+    // Step 8 (S10): it can be started again from "No longer taking".
     expect(
       (await stopMedRoute(json("PATCH", { active: true }), ctx({ id, medicationId: medId })))
         .status,
-    ).toBe(422);
+    ).toBe(204);
+    expect(await byId(s.medications, medId)).toMatchObject({ active: true, stoppedAt: null });
   });
 
   it("step 4, contacts in calling order, with one switch for missed check-ins", async () => {

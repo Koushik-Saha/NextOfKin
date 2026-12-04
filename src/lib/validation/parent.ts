@@ -140,13 +140,42 @@ export const allergySchema = z.object({
   reaction: optionalText(200),
 });
 
+/** A time of day on a 24-hour clock, as `<input type="time">` gives it: "08:00". */
+export const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const MAX_MED_TIMES = 6;
+
+/** The S10 field spec (Step 8): the same rules for the wizard's Step 3 and the Medications screen. */
 export const medicationSchema = z.object({
-  name: text(100, "Please add the medicine’s name."),
+  name: text(100, "Enter the medication name — the name on the bottle works."),
   dose: text(50, "Please add the dose, like 10 mg."),
   schedule: text(100, "Please add when it’s taken, like Morning."),
+  times: z
+    .array(z.string().regex(TIME_OF_DAY, "Please choose a time, like 8:00 AM."))
+    .max(MAX_MED_TIMES, `Please keep this to ${MAX_MED_TIMES} times or fewer.`)
+    .transform((times) => [...new Set(times)].sort())
+    .optional(),
   purpose: optionalText(100),
   doctorId: z.uuid().nullable().optional(),
+  bottleDocumentId: z.uuid().nullable().optional(),
 });
+
+const medKey = (name: string) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+
+/**
+ * The medication already on the list (active or stopped) with this name, ignoring case and extra
+ * spaces. It only ever drives a warning with Continue: two bottles of one medicine can be real.
+ */
+export function duplicateMedication<T extends { id: string; name: string }>(
+  name: string,
+  list: readonly T[],
+  exceptId?: string,
+): T | undefined {
+  const key = medKey(name);
+  return key ? list.find((med) => med.id !== exceptId && medKey(med.name) === key) : undefined;
+}
+
+/** PATCH /medications/:id: any of the fields, or `active` to stop or restart it. Never a delete. */
+export const medicationPatchSchema = patchOf(medicationSchema.extend({ active: z.boolean() }));
 
 export const emergencyContactSchema = z.object({
   id,

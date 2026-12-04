@@ -179,6 +179,7 @@ export function PharmacySection({ parent }: Props) {
   const { values, set, errors } = form;
   return (
     <SectionForm
+      anchor="pharmacy"
       title="Pharmacy & Hospital"
       icon={<Building2 />}
       dirty={form.dirty}

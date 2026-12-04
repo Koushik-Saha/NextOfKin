@@ -24,8 +24,11 @@ export function SectionForm({
   dirty,
   onSave,
   problem: outsideProblem,
+  anchor,
   children,
 }: {
+  /** An id other screens can link to, such as "pharmacy" from Medications. */
+  anchor?: string;
   title: string;
   icon: ReactNode;
   dirty: boolean;
@@ -73,7 +76,7 @@ export function SectionForm({
 
   const shown = problem ?? outsideProblem ?? null;
   return (
-    <section aria-labelledby={labelId} className="flex flex-col gap-3">
+    <section id={anchor} aria-labelledby={labelId} className="flex scroll-mt-4 flex-col gap-3">
       <div className="flex min-h-7 items-center justify-between gap-2">
         <SectionLabel id={labelId} icon={icon}>
           {title}

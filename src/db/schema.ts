@@ -190,6 +190,11 @@ export const medications = pgTable(
     schedule: text("schedule").notNull(),
     purpose: text("purpose"),
     doctorId: uuid("doctor_id").references(() => doctors.id, { onDelete: "set null" }),
+    // S10 (Step 8): optional times of day as "HH:MM", and a photo of the bottle.
+    times: jsonb("times").$type<string[]>().notNull().default([]),
+    bottleDocumentId: uuid("bottle_document_id").references((): AnyPgColumn => documents.id, {
+      onDelete: "set null",
+    }),
     active: flag("active", true),
     stoppedAt: instant("stopped_at"),
     ...timestamps(),
