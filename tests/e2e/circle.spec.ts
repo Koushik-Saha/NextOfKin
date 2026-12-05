@@ -244,7 +244,12 @@ test("a senior's request to remove someone waits for an Admin, who can act on it
   await page.goto(familyUrl(id));
   await drawn(page);
   await expect(page.getByText("Margaret asked to remove Tom from the circle.")).toBeVisible();
-  await page.getByRole("button", { name: "Remove Tom" }).first().click();
+  // The banner's own button: Tom's card has a "Remove Tom" button too.
+  await page
+    .getByRole("status")
+    .filter({ hasText: "Margaret asked to remove Tom from the circle." })
+    .getByRole("button", { name: "Remove Tom" })
+    .click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(
     "Remove Tom from Margaret’s circle, as Margaret asked? They lose access right away.",
