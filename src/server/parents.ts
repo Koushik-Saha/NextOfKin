@@ -30,6 +30,7 @@ import type {
   profileSchema,
 } from "@/lib/validation/parent";
 import { cardLastUpdated, freshness } from "./card";
+import { openAlertOf } from "./alert-view";
 import { todayStatus } from "./checkin-status";
 import { rescheduleToday } from "./checkins";
 
@@ -254,6 +255,8 @@ export async function getParent(parentId: string, now = new Date()) {
     insurance: insuranceRows[0] ?? null,
     family: family.map(({ role, status, name }) => ({ role, status, name })),
     today: await todayStatus(db, parent, now),
+    // Step 13: a missed check-in nobody has resolved yet (the S06 banner).
+    openAlert: await openAlertOf(db, parentId),
     checklist,
     showChecklist: !parent.checklistDismissedAt && checklist.some((item) => !item.done),
     staleDays: freshness(await cardLastUpdated(db, parentId, parent.cardUpdatedAt), now).staleDays,

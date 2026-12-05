@@ -61,10 +61,15 @@ export const checkinResolution = pgEnum("checkin_resolution", [
   "reached_by_phone",
   "neighbor_checked",
   "false_alarm",
+  // Step 13: the senior answered after the family was told; nobody closes these by hand.
+  "checked_in_late",
 ]);
 export const insuranceKind = pgEnum("insurance_kind", ["medicare", "medicaid", "private", "other"]);
 export const alertChannel = pgEnum("alert_channel", ["push", "sms", "email"]);
-export const alertStatus = pgEnum("alert_status", ["queued", "sent", "failed"]);
+/** "cancelled": a miss alert not yet sent when someone acknowledged (Step 13: the first ack stops the rest). */
+export const alertStatus = pgEnum("alert_status", ["queued", "sent", "failed", "cancelled"]);
+/** What a message is about: the miss itself, its resolution, or the all-clear after a late check-in. */
+export const alertKind = pgEnum("alert_kind", ["miss", "resolution", "all_clear"]);
 export const sessionKind = pgEnum("session_kind", ["user", "senior"]);
 /** "day": the one-day link in that morning's check-in text (Step 11); it reaches check-in only. */
 export const seniorDoor = pgEnum("senior_door", ["link", "otp", "day"]);
@@ -293,6 +298,10 @@ export const checkins = pgTable(
     resolutionNote: text("resolution_note"),
     // Step 11. The zone the day was worked out in, and the morning text with its one-day link.
     timeZone: text("time_zone"),
+    // Step 13: when the family was told, and who took it on first (that stops any later sends).
+    escalatedAt: instant("escalated_at"),
+    acknowledgedAt: instant("acknowledged_at"),
+    acknowledgedByUserId: actor("acknowledged_by_user_id"),
     promptSentAt: instant("prompt_sent_at"),
     promptTokenHash: text("prompt_token_hash").unique(),
     promptLinkExpiresAt: instant("prompt_link_expires_at"),
@@ -314,8 +323,13 @@ export const alerts = pgTable(
     checkinId: uuid("checkin_id")
       .notNull()
       .references(() => checkins.id, { onDelete: "cascade" }),
-    membershipId: uuid("membership_id").references(() => memberships.id),
-    emergencyContactId: uuid("emergency_contact_id").references(() => emergencyContacts.id),
+    // Step 13: the log keeps who was told even after a contact or account is deleted.
+    membershipId: uuid("membership_id").references(() => memberships.id, { onDelete: "set null" }),
+    emergencyContactId: uuid("emergency_contact_id").references(() => emergencyContacts.id, {
+      onDelete: "set null",
+    }),
+    recipientName: text("recipient_name"),
+    kind: alertKind("kind").notNull().default("miss"),
     channel: alertChannel("channel").notNull(),
     status: alertStatus("status").notNull().default("queued"),
     sentAt: instant("sent_at"),
@@ -325,9 +339,12 @@ export const alerts = pgTable(
   },
   (t) => [
     index().on(t.checkinId),
+    // One message of each kind, per person, per channel: re-running the sweep never sends twice.
+    unique("alerts_once_per_member").on(t.checkinId, t.kind, t.channel, t.membershipId),
+    unique("alerts_once_per_contact").on(t.checkinId, t.kind, t.channel, t.emergencyContactId),
     check(
       "alerts_one_recipient",
-      sql`num_nonnulls(${t.membershipId}, ${t.emergencyContactId}) = 1`,
+      sql`num_nonnulls(${t.membershipId}, ${t.emergencyContactId}) <= 1`,
     ),
   ],
 );

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { startScratchDb } from "../support/scratch-db";
-import { DB_FILE, OUTBOX, PORT, SMS_OUTBOX } from "./env";
+import { CRON_SECRET, DB_FILE, OUTBOX, PORT, SMS_OUTBOX } from "./env";
 
 // Starts `next dev` on a throwaway database with emails going to a folder. Every value is set
 // explicitly, because values in the environment win over .env: nothing real can be reached.
@@ -20,7 +20,7 @@ async function main() {
       DATABASE_URL: db.url,
       APP_URL: `http://localhost:${PORT}`,
       SESSION_SECRET: randomBytes(32).toString("hex"),
-      CRON_SECRET: randomBytes(32).toString("hex"),
+      CRON_SECRET,
       MAGIC_LINK_SECRET: randomBytes(32).toString("hex"),
       EMAIL_OUTBOX_DIR: OUTBOX,
       SMS_OUTBOX_DIR: SMS_OUTBOX,

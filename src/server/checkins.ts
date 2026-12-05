@@ -207,15 +207,6 @@ export async function sendDuePrompts(now = new Date()): Promise<number> {
   return sent;
 }
 
-/**
- * Phase 3: telling the family about a missed check-in. That is Step 13's cascade (decision D5);
- * until it lands this does nothing, so the sweep never pretends to have told anyone.
- */
-export async function escalateMissed(): Promise<number> {
-  // TODO(Step 13): the miss escalation cascade.
-  return 0;
-}
-
 /** GET /parents/:id/checkins?from&to: the days in this range, oldest first (Spec §4). */
 export async function listCheckins(parentId: string, from: string, to: string) {
   return getDb()

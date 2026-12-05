@@ -471,14 +471,22 @@ describe("S13 settings", () => {
     const { id, user } = await margaret("America/New_York");
     await call(mePatch, "PATCH", {}, { phone: "2135550133" });
     const sent = await call(testAlertRoute, "POST", { id });
-    expect(await sent.json()).toEqual({ sms: true, email: true });
+    // Step 13: the full cascade; with no device turned on for push, that is text and email.
+    expect(await sent.json()).toEqual({ push: 0, sms: true, email: true });
     expect(sendSms).toHaveBeenCalledWith({
       to: "+12135550133",
-      body: expect.stringMatching(/^\[TEST\] NextOfKin: This is only a test\. If Margaret missed/),
+      body: expect.stringMatching(
+        /^\[TEST\] No check-in from Margaret today\. Due 9:00 AM, grace ended 11:00 AM\. This is only a test\. Nothing is wrong\.$/,
+      ),
     });
     expect(sendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: user.email, subject: "[TEST] Check-in alert for Margaret" }),
+      expect.objectContaining({
+        to: user.email,
+        subject: "[TEST] No check-in from Margaret today",
+      }),
     );
+    expect(sendSms).toHaveBeenCalledTimes(1);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
     await call(testAlertRoute, "POST", { id });
     await call(testAlertRoute, "POST", { id });
     expect((await call(testAlertRoute, "POST", { id })).status).toBe(429);

@@ -194,7 +194,7 @@ test("a test alert goes to you only, marked as a test", async ({ page }) => {
         },
     )
     .filter((m) => m.to === me.email && m.subject.startsWith("[TEST]"));
-  expect(mail.map((m) => m.subject)).toEqual(["[TEST] Check-in alert for Margaret"]);
+  expect(mail.map((m) => m.subject)).toEqual(["[TEST] No check-in from Margaret today"]);
 });
 
 test("a Viewer sees the settings but can change nothing", async ({ page, browser }) => {

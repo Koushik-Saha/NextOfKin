@@ -1,7 +1,9 @@
 import { ParentPanel } from "@/components/dashboard/ParentPanel";
+import { PushOptIn } from "@/components/dashboard/PushOptIn";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Btn } from "@/components/ui/Btn";
 import { pageGuard, requireUser } from "@/lib/auth/session";
+import { vapidPublicKey } from "@/lib/push";
 import { getParent, listParents } from "@/server/parents";
 
 /** S06. Each parent is listed plainly; there is no switcher (one parent per circle, D10/Q4). */
@@ -15,9 +17,13 @@ export default async function DashboardPage() {
     })),
   );
 
+  const pushKey = vapidPublicKey();
+
   return (
     <main className="mx-auto flex max-w-[390px] flex-col gap-8 px-4 py-6">
       <h1 className="type-h1">NextOfKin</h1>
+      {/* Only Admins are sent miss alerts (decision 3), so only they are asked about push. */}
+      {pushKey && parents.some((p) => p.isAdmin) && <PushOptIn publicKey={pushKey} />}
       {parents.length === 0 ? (
         <EmptyState
           sentence="Start with the one person your family looks after."

@@ -9,11 +9,8 @@ import {
   pushSubscriptions,
   users,
 } from "@/db/schema";
-import { takeRateLimit } from "@/lib/auth/rate-limit";
 import type { CurrentUser } from "@/lib/auth/session";
 import { getDb, type DbOrTx } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
-import { sendSms } from "@/lib/twilio";
 import type { checkinSettingsSchema, preferenceSchema } from "@/lib/validation/checkin";
 import { rescheduleToday } from "./checkins";
 import { personName } from "./invites";
@@ -302,41 +299,6 @@ export async function setPreference(
   );
   return found ? result : "not_found";
 }
-
-/**
- * "Send a test alert" (S13): a text and an email to the Admin pressing it, and nobody else, each
- * plainly marked as a test. TODO(Step 13): send the full cascade to the Admin's own devices.
- */
-export async function sendTestAlert(parentId: string, actor: CurrentUser) {
-  const db = getDb();
-  const allowed = await takeRateLimit(db, [
-    { key: `test-alert:${actor.id}`, max: 3, windowMs: 3_600_000 },
-  ]);
-  if (!allowed) return null;
-  const [parent] = await db
-    .select({ fullName: parents.fullName })
-    .from(parents)
-    .where(eq(parents.id, parentId));
-  const [me] = await db.select({ phone: users.phone }).from(users).where(eq(users.id, actor.id));
-  const first = parent.fullName.trim().split(/\s+/)[0];
-  const line = `This is only a test. If ${first} missed a check-in, you would get an alert like this one. Nothing is wrong.`;
-  const sent = { sms: false, email: false };
-  if (me?.phone) {
-    await sendSms({ to: me.phone, body: `[TEST] NextOfKin: ${line}` });
-    sent.sms = true;
-  }
-  await sendEmail({
-    to: actor.email,
-    subject: `[TEST] Check-in alert for ${first}`,
-    text: `[TEST]\n\n${line}`,
-    html: `<p><strong>[TEST]</strong></p><p>${escapeHtml(line)}</p>`,
-  });
-  sent.email = true;
-  await audit(db, parentId, actor.id, "checkin.test_alert");
-  return sent;
-}
-
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The Admin's own number for alert texts, from S13. null removes it. */
 export async function setOwnPhone(user: CurrentUser, phone: string | null) {

@@ -1,10 +1,10 @@
 import { guarded } from "@/lib/auth/http";
 import { requireMembership } from "@/lib/auth/session";
-import { sendTestAlert } from "@/server/checkin-settings";
+import { sendTestCascade } from "@/server/escalation";
 
 const headers = { "Cache-Control": "no-store" };
 
-/** S13 "Send a test alert": to the Admin pressing it only, marked as a test. 3 an hour. */
+/** S13 "Send a test alert": the full cascade to the Admin pressing it only, marked as a test. 3 an hour. */
 export const POST = guarded(
   async (
     _request: Request,
@@ -12,7 +12,7 @@ export const POST = guarded(
   ) => {
     const { id } = await params;
     const { user } = await requireMembership(id, "admin");
-    const sent = await sendTestAlert(id, user);
+    const sent = await sendTestCascade(id, user);
     if (!sent) return Response.json({ error: "rate_limited" }, { status: 429, headers });
     return Response.json(sent, { headers });
   },

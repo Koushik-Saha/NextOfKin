@@ -35,9 +35,41 @@ function Today({ status, name }: { status: TodayStatus; name: string }) {
   }
 }
 
-/** Step 13 fills this with the missed check-in banner. Until then there is nothing to show. */
-function MissedAlertSlot() {
-  return null;
+/**
+ * S06 missed check-in banner (Step 13): the facts, and Call / Mark resolved / View card right here.
+ * It can't be dismissed: it goes only when the alert is resolved, or the senior checks in.
+ */
+function MissedAlert({
+  alert,
+  name,
+  phone,
+  base,
+  isAdmin,
+}: {
+  alert: NonNullable<ParentView["openAlert"]>;
+  name: string;
+  phone: string | null;
+  base: string;
+  isAdmin: boolean;
+}) {
+  return (
+    <Banner
+      kind="alert"
+      actions={[
+        ...(phone ? [{ label: `Call ${name}`, kind: "call" as const, href: `tel:${phone}` }] : []),
+        ...(isAdmin
+          ? [{ label: "Mark resolved", href: `${base}/alerts/${alert.checkinId}#resolve` }]
+          : []),
+        { label: "View card", href: `${base}/card` },
+      ]}
+    >
+      No check-in from {name} today. Due {alert.due}, grace ended {alert.graceEnded}.
+      {alert.handledBy && ` ${alert.handledBy} is handling this.`}{" "}
+      <a href={`${base}/alerts/${alert.checkinId}`} className="underline">
+        Open the alert
+      </a>
+    </Banner>
+  );
 }
 
 /** One parent on the dashboard (S06). Refreshes quietly, and keeps the last status if it can't. */
@@ -101,7 +133,15 @@ export function ParentPanel({ initial, isAdmin }: { initial: ParentView; isAdmin
           Couldn’t update — showing {clock(fetchedAt)} status
         </p>
       )}
-      <MissedAlertSlot />
+      {parent.openAlert && (
+        <MissedAlert
+          alert={parent.openAlert}
+          name={name}
+          phone={parent.phone}
+          base={`/dashboard/parents/${parent.id}`}
+          isAdmin={isAdmin}
+        />
+      )}
       <div className="flex items-center gap-4 rounded-card-lg bg-card p-4 shadow-card">
         {parent.photoUrl ? (
           // Signed, short-lived URLs: next/image would cache them.

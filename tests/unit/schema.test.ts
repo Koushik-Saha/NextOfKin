@@ -276,9 +276,10 @@ describe("spec additions", () => {
       document_kind: "insurance advance_directive id other photo",
       checkin_status: "pending ok missed",
       checkin_method: "link sms",
-      checkin_resolution: "reached_by_phone neighbor_checked false_alarm",
+      checkin_resolution: "reached_by_phone neighbor_checked false_alarm checked_in_late",
       alert_channel: "push sms email",
-      alert_status: "queued sent failed",
+      alert_status: "queued sent failed cancelled",
+      alert_kind: "miss resolution all_clear",
       removal_status: "pending done dismissed",
       session_kind: "user senior",
       insurance_kind: "medicare medicaid private other",
@@ -383,30 +384,45 @@ describe("rules the database enforces", () => {
     ).toBe("share_links_token_hash_unique");
   });
 
-  it("an alert goes to exactly one recipient: a member or a contact", async () => {
+  it("an alert goes to one recipient, a member or a contact, and only once per kind and channel", async () => {
     const { admin, contact, checkin } = await newFamily();
     const alert = { checkinId: checkin.id, channel: "sms" as const };
     const send = (to: object) => refusal(db.insert(s.alerts).values({ ...alert, ...to }));
     expect(await send({ membershipId: admin.id })).toBe("accepted");
     expect(await send({ emergencyContactId: contact.id })).toBe("accepted");
-    expect(await send({})).toBe("alerts_one_recipient");
     expect(await send({ membershipId: admin.id, emergencyContactId: contact.id })).toBe(
       "alerts_one_recipient",
     );
+    // Step 13: the sweep can run again without ever sending the same message twice.
+    expect(await send({ membershipId: admin.id })).toBe("alerts_once_per_member");
+    expect(await send({ emergencyContactId: contact.id })).toBe("alerts_once_per_contact");
+    expect(await send({ membershipId: admin.id, kind: "resolution" })).toBe("accepted");
   });
 
-  it("the record of an alert cannot lose its recipient", async () => {
+  it("the record of an alert keeps who was told, even after that person is deleted (Step 13)", async () => {
     const { admin, contact, checkin } = await newFamily();
     await db.insert(s.alerts).values([
-      { checkinId: checkin.id, channel: "sms", membershipId: admin.id },
-      { checkinId: checkin.id, channel: "sms", emergencyContactId: contact.id },
+      { checkinId: checkin.id, channel: "sms", membershipId: admin.id, recipientName: "Sarah" },
+      {
+        checkinId: checkin.id,
+        channel: "sms",
+        emergencyContactId: contact.id,
+        recipientName: "Ana",
+      },
     ]);
-    expect(await refusal(db.delete(s.memberships).where(eq(s.memberships.id, admin.id)))).toMatch(
-      /^alerts_/,
+    expect(await refusal(db.delete(s.memberships).where(eq(s.memberships.id, admin.id)))).toBe(
+      "accepted",
     );
     expect(
       await refusal(db.delete(s.emergencyContacts).where(eq(s.emergencyContacts.id, contact.id))),
-    ).toMatch(/^alerts_/);
+    ).toBe("accepted");
+    const kept = await db.select().from(s.alerts).where(eq(s.alerts.checkinId, checkin.id));
+    expect(kept.map((a) => [a.recipientName, a.membershipId, a.emergencyContactId]).sort()).toEqual(
+      [
+        ["Ana", null, null],
+        ["Sarah", null, null],
+      ],
+    );
   });
 
   it("the senior never has an account, and nobody else is active without one", async () => {
