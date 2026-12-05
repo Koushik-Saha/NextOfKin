@@ -1,8 +1,8 @@
 import { and, asc, count, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { writeAudit } from "@/lib/audit";
 import type { z } from "zod";
 import {
   allergies,
-  auditLog,
   circles,
   conditions,
   doctors,
@@ -43,7 +43,7 @@ const seniorUrl = (token: string) => {
 };
 
 export async function audit(db: DbOrTx, parentId: string, actorUserId: string, action: string) {
-  await db.insert(auditLog).values({ parentId, actorUserId, action });
+  await writeAudit(db, { parentId, actorUserId, action });
 }
 
 /** Marks the card as just changed by this person ("Last updated Nov 29 by Sarah"). */

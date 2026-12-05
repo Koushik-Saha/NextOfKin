@@ -309,14 +309,17 @@ describe("pages", () => {
     expect(readFileSync(file, "utf8")).toMatch(/await pageGuard\(/);
   });
 
-  it.each(find("src/app/api/v1", "route.ts").filter((file) => !file.includes("/auth/")))(
-    "%s is guarded",
-    (file) => {
-      expect(readFileSync(file, "utf8")).toMatch(
-        /guarded\([\s\S]*await require(User|Membership|Senior|Cron|Twilio)\(/,
-      );
-    },
-  );
+  // Signing in, and the public share link (S05, Step 15), are the only routes open to anyone.
+  const PUBLIC_ROUTES = ["/auth/", "/share/["];
+  it.each(
+    find("src/app/api/v1", "route.ts").filter(
+      (file) => !PUBLIC_ROUTES.some((p) => file.includes(p)),
+    ),
+  )("%s is guarded", (file) => {
+    expect(readFileSync(file, "utf8")).toMatch(
+      /guarded\([\s\S]*await require(User|Membership|Senior|Cron|Twilio)\(/,
+    );
+  });
 
   // Spec §4 puts these senior actions under the parent's own addresses; they are the exceptions.
   const SPEC_SENIOR_ROUTES = [

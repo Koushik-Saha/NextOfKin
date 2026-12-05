@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { writeAudit } from "@/lib/audit";
 import {
   alerts,
-  auditLog,
   checkins,
   circles,
   emergencyContacts,
@@ -301,7 +301,7 @@ export async function escalateMissed(now = new Date()): Promise<number> {
     const routes = await alertRoutes(day.parentId);
     await db.transaction(async (tx) => {
       await enqueue(tx, day.id, "miss", routes);
-      await tx.insert(auditLog).values({
+      await writeAudit(tx, {
         parentId: day.parentId,
         action: "checkin.missed",
         details: { checkinId: day.id, recipients: routes.length },
@@ -368,7 +368,7 @@ export async function acknowledgeAlert(
         .set({ acknowledgedAt: now, acknowledgedByUserId: user.id })
         .where(eq(checkins.id, checkinId));
       await cancelQueuedMisses(tx, checkinId);
-      await tx.insert(auditLog).values({
+      await writeAudit(tx, {
         parentId,
         actorUserId: user.id,
         action: "alert.acknowledged",
@@ -408,7 +408,7 @@ export async function resolveAlert(
       })
       .where(eq(checkins.id, checkinId));
     await cancelQueuedMisses(tx, checkinId);
-    await tx.insert(auditLog).values({
+    await writeAudit(tx, {
       parentId,
       actorUserId: user.id,
       action: "alert.resolved",
@@ -447,7 +447,7 @@ export async function sendAllClear(checkinId: string, now = new Date()): Promise
         .update(checkins)
         .set({ resolvedAt: now, resolution: "checked_in_late" })
         .where(eq(checkins.id, checkinId));
-      await tx.insert(auditLog).values({
+      await writeAudit(tx, {
         parentId: day.parentId,
         action: "alert.checked_in_late",
         details: { checkinId },
@@ -481,9 +481,7 @@ export async function sendTestCascade(parentId: string, actor: CurrentUser) {
     { key: `test-alert:${actor.id}`, max: 3, windowMs: 3_600_000 },
   ]);
   if (!allowed) return null;
-  await db
-    .insert(auditLog)
-    .values({ parentId, actorUserId: actor.id, action: "checkin.test_alert" });
+  await writeAudit(db, { parentId, actorUserId: actor.id, action: "checkin.test_alert" });
   const [parent] = await db
     .select({ fullName: parents.fullName, phone: parents.phone, checkinTime: parents.checkinTime })
     .from(parents)

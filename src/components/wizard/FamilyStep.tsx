@@ -1,11 +1,11 @@
 "use client";
 
 import { Home, Link2, UserPlus } from "lucide-react";
-import QRCode from "qrcode";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { send, SAVE_PROBLEMS, type SaveResult } from "@/components/forms/api";
 import { Segmented } from "@/components/forms/Segmented";
 import { CopyButton } from "@/components/forms/CopyButton";
+import { QrCode } from "@/components/forms/QrCode";
 import { WizardFrame, stepUrl } from "@/components/forms/WizardFrame";
 import { Banner } from "@/components/ui/Banner";
 import { Btn } from "@/components/ui/Btn";
@@ -32,28 +32,6 @@ const GRACE = [
   { value: "120", label: "2 hours" },
   { value: "240", label: "4 hours" },
 ] as const;
-
-/** The QR code in the page's own ink and card colors, so no color is written here. */
-function QrCode({ text, label }: { text: string; label: string }) {
-  const [svg, setSvg] = useState("");
-  useEffect(() => {
-    void QRCode.toString(text, { type: "svg", margin: 1 }).then((code) =>
-      setSvg(
-        code
-          .replace(/fill="[^"]*"/, 'fill="none"')
-          .replace(/stroke="[^"]*"/, 'stroke="currentColor"'),
-      ),
-    );
-  }, [text]);
-  return (
-    <div
-      role="img"
-      aria-label={label}
-      className="mx-auto size-48 bg-card p-2 text-ink"
-      dangerouslySetInnerHTML={{ __html: svg }}
-    />
-  );
-}
 
 const noStore = () => () => {};
 

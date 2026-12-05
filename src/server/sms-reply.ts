@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { auditLog, circles, memberships, parents } from "@/db/schema";
+import { writeAudit } from "@/lib/audit";
+import { circles, memberships, parents } from "@/db/schema";
 import { getDb } from "@/lib/db";
 import { phoneSchema } from "@/lib/validation/phone";
 import { respondToCheckin } from "./checkin-respond";
@@ -43,7 +44,7 @@ export async function handleSmsReply(from: string, body: string, now = new Date(
 
   if (seniors.length === 0) {
     // Recorded without the number: the log says it happened, not who tried.
-    await db.insert(auditLog).values({ action: "sms.unknown_sender" });
+    await writeAudit(db, { parentId: null, action: "sms.unknown_sender" });
     return REPLIES.unknown;
   }
   if (!isOk(body)) return REPLIES.howTo;

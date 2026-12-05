@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
+import { writeAudit } from "@/lib/audit";
 import {
-  auditLog,
   circles,
   memberships,
   parents,
@@ -155,7 +155,7 @@ export async function createRemovalRequest(
       requestedByMembershipId: session.membershipId,
       targetMembershipId,
     });
-    await tx.insert(auditLog).values({
+    await writeAudit(tx, {
       parentId: session.parentId,
       action: "removal_request.created",
       details: { targetMembershipId },

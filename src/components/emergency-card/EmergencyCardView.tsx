@@ -104,7 +104,15 @@ function Identity({ card }: { card: EmergencyCard }) {
   );
 }
 
-function Directives({ card, parentId }: { card: EmergencyCard; parentId: string }) {
+function Directives({
+  card,
+  parentId,
+  readOnly,
+}: {
+  card: EmergencyCard;
+  parentId: string;
+  readOnly: boolean;
+}) {
   const { dnrStatus, proxyName, proxyPhone, documentId } = card.directives;
   return (
     <CardSection label="Directives" icon={<FileSignature />}>
@@ -122,7 +130,11 @@ function Directives({ card, parentId }: { card: EmergencyCard; parentId: string 
           {proxyName || NOT_RECORDED}
         </p>
         {proxyPhone && <CallRow label={`Call ${proxyName || "the proxy"}`} phone={proxyPhone} />}
-        {documentId && (
+        {/* A share link opens the card only, never the family's documents. */}
+        {documentId && readOnly && (
+          <p className="type-body-sm">A signed directive is on file with the family.</p>
+        )}
+        {documentId && !readOnly && (
           <a
             href={`/api/v1/parents/${parentId}/documents/${documentId}`}
             className={cx(
@@ -311,10 +323,13 @@ export function EmergencyCardView({
   card,
   isAdmin,
   editHref,
+  editable = true,
 }: {
   card: EmergencyCard;
   isAdmin: boolean;
-  editHref: string;
+  editHref?: string;
+  /** false on the public share page (S05): read-only, nothing that needs a family account. */
+  editable?: boolean;
 }) {
   const parentId = card.profile.id;
   return (
@@ -323,7 +338,9 @@ export function EmergencyCardView({
       {card.meta.isStale && (
         <Banner
           kind="warning"
-          actions={isAdmin ? [{ label: "Review the card", href: editHref }] : []}
+          actions={
+            isAdmin && editable && editHref ? [{ label: "Review the card", href: editHref }] : []
+          }
         >
           Last updated {card.meta.staleDays} days ago. Please check the medications and conditions
           are still right.
@@ -342,7 +359,7 @@ export function EmergencyCardView({
           }))}
         />
       )}
-      <Directives card={card} parentId={parentId} />
+      <Directives card={card} parentId={parentId} readOnly={!editable} />
       <Medications card={card} isAdmin={isAdmin} />
       <Conditions card={card} isAdmin={isAdmin} />
       <Doctors card={card} isAdmin={isAdmin} />

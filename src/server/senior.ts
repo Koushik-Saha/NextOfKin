@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, isNotNull, isNull } from "drizzle-orm";
+import { writeAudit } from "@/lib/audit";
 import {
-  auditLog,
   checkins,
   circles,
   memberships,
@@ -178,7 +178,7 @@ export async function replaceSeniorLink(
           isNull(sessions.revokedAt),
         ),
       );
-    await tx.insert(auditLog).values({
+    await writeAudit(tx, {
       parentId,
       actorUserId,
       action: next ? "senior_link.replaced" : "senior_link.turned_off",

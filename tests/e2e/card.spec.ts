@@ -135,8 +135,9 @@ test("the card shows all nine sections, in order, with the sample data", async (
   await expect(main.getByText("Primary doctor", { exact: false }).first()).toBeVisible();
 
   await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
-  // Share and Print arrive with Steps 15 and 16.
-  await expect(page.getByRole("button", { name: /Share|Print/ })).toHaveCount(0);
+  // Step 15: Share is on the bar; Print / PDF lives inside the Share sheet.
+  await expect(page.getByRole("button", { name: "Share" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /Print/ })).toHaveCount(0);
   await expect(page.getByText(/Last updated \d+ days ago/)).toHaveCount(0);
 });
 

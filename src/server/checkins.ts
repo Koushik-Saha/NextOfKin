@@ -1,5 +1,6 @@
 import { and, asc, eq, gt, gte, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
-import { auditLog, checkins, circles, memberships, parents } from "@/db/schema";
+import { writeAudit } from "@/lib/audit";
+import { checkins, circles, memberships, parents } from "@/db/schema";
 import { newDayLink } from "@/lib/auth/senior-keys";
 import { getDb, type DbOrTx } from "@/lib/db";
 import { sendSms } from "@/lib/twilio";
@@ -78,7 +79,7 @@ export async function createTodaysCheckins(now = new Date()): Promise<number> {
         .onConflictDoNothing()
         .returning({ id: checkins.id });
       if (row && zoned.assumed) {
-        await tx.insert(auditLog).values({
+        await writeAudit(tx, {
           parentId: parent.id,
           action: "checkin.timezone_assumed",
           details: { timeZone: zoned.zone, localDate: day.localDate },
