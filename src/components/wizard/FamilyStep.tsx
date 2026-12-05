@@ -130,6 +130,8 @@ export function FamilyStep({ parent }: { parent: WizardParent }) {
       phone: checkin.phone,
       checkinTime: checkin.checkinTime || null,
       graceMinutes: Number(checkin.graceMinutes),
+      // Only a fallback: check-ins follow the senior's own device once it reports a zone (Q7).
+      browserTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
     if (!saved.ok) {
       if (saved.fields) setErrors(saved.fields);

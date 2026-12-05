@@ -31,6 +31,7 @@ import type {
 } from "@/lib/validation/parent";
 import { cardLastUpdated, freshness } from "./card";
 import { todayStatus } from "./checkin-status";
+import { rescheduleToday } from "./checkins";
 
 type Input<T extends z.ZodType> = z.output<T>;
 
@@ -78,9 +79,6 @@ export async function createParent(
         userId: user.id,
         role: "admin",
         status: "active",
-        notifyPush: true,
-        notifySms: true,
-        notifyEmail: true,
       },
       { circleId: circle.id, role: "senior", status: "active", linkTokenHash: link.tokenHash },
     ]);
@@ -127,6 +125,7 @@ const SAFE_PARENT_FIELDS = {
   checkinTime: parents.checkinTime,
   graceMinutes: parents.graceMinutes,
   seniorTimezone: parents.seniorTimezone,
+  setupTimezone: parents.setupTimezone,
   noRegularMeds: parents.noRegularMeds,
   checklistDismissedAt: parents.checklistDismissedAt,
   cardUpdatedAt: parents.cardUpdatedAt,
@@ -186,7 +185,7 @@ export async function getParent(parentId: string, now = new Date()) {
           relationship: emergencyContacts.relationship,
           phone: emergencyContacts.phone,
           email: emergencyContacts.email,
-          notifyOnMiss: sql<boolean>`${emergencyContacts.notifySms} or ${emergencyContacts.notifyEmail}`,
+          notifyOnMiss: emergencyContacts.notifyOnMiss,
         })
         .from(emergencyContacts)
         .where(eq(emergencyContacts.parentId, parentId))
@@ -299,7 +298,7 @@ export async function updateParent(
   patch: Input<typeof parentPatchSchema>,
 ) {
   const db = getDb();
-  const { checklistDismissed, noRegularMeds, ...fields } = patch;
+  const { checklistDismissed, noRegularMeds, browserTimezone, ...fields } = patch;
   if (fields.photoDocumentId)
     await checkDocument(db, parentId, fields.photoDocumentId, "photo", "photoDocumentId");
   await db.transaction(async (tx) => {
@@ -307,8 +306,17 @@ export async function updateParent(
     if (checklistDismissed !== undefined)
       set.checklistDismissedAt = checklistDismissed ? new Date() : null;
     if (noRegularMeds !== undefined) set.noRegularMeds = noRegularMeds;
+    if (browserTimezone) {
+      const [current] = await tx
+        .select({ setupTimezone: parents.setupTimezone })
+        .from(parents)
+        .where(eq(parents.id, parentId));
+      if (!current?.setupTimezone) set.setupTimezone = browserTimezone;
+    }
     if (Object.keys(set).length > 0)
       await tx.update(parents).set(set).where(eq(parents.id, parentId));
+    if (fields.checkinTime !== undefined || fields.graceMinutes !== undefined)
+      await rescheduleToday(tx, parentId);
     const cardChanged = Object.keys(fields).some(
       (key) => !["checkinTime", "graceMinutes", "phone"].includes(key),
     );
@@ -426,8 +434,7 @@ export async function saveEmergencyContacts(
         phone,
         email: email ?? null,
         callOrder: index + 1,
-        notifySms: notifyOnMiss,
-        notifyEmail: notifyOnMiss && Boolean(email),
+        notifyOnMiss,
       }),
     );
     await touchCard(tx, parentId, actor.id);

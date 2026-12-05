@@ -20,6 +20,7 @@ async function main() {
       DATABASE_URL: db.url,
       APP_URL: `http://localhost:${PORT}`,
       SESSION_SECRET: randomBytes(32).toString("hex"),
+      CRON_SECRET: randomBytes(32).toString("hex"),
       MAGIC_LINK_SECRET: randomBytes(32).toString("hex"),
       EMAIL_OUTBOX_DIR: OUTBOX,
       SMS_OUTBOX_DIR: SMS_OUTBOX,

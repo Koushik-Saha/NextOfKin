@@ -1,6 +1,7 @@
-import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull } from "drizzle-orm";
 import {
   auditLog,
+  checkins,
   circles,
   memberships,
   parents,
@@ -11,7 +12,7 @@ import {
 import { requireSecret } from "@/lib/auth/crypto";
 import { checkOtp, createOtp, OTP_MINUTES } from "@/lib/auth/otp";
 import { takeRateLimit } from "@/lib/auth/rate-limit";
-import { hashPhone, hashSeniorLink, newSeniorLink } from "@/lib/auth/senior-keys";
+import { hashDayLink, hashPhone, hashSeniorLink, newSeniorLink } from "@/lib/auth/senior-keys";
 import {
   createSeniorSession,
   getCurrentUser,
@@ -88,6 +89,46 @@ export async function openSeniorLink(token: string): Promise<boolean> {
   if (!senior) return false;
   await setSeniorCookie(
     await createSeniorSession(db, { membershipId: senior.membershipId, door: "link", doorHash }),
+  );
+  return true;
+}
+
+// ---- Door "day": the link in that morning's check-in text (Step 11) ----
+
+/** The active senior whose check-in text carried this one-day link, while it still works. */
+async function findSeniorByDayLink(db: DbOrTx, tokenHash: string, now: Date) {
+  const [senior] = await db
+    .select({ membershipId: memberships.id })
+    .from(checkins)
+    .innerJoin(circles, eq(circles.parentId, checkins.parentId))
+    .innerJoin(memberships, eq(memberships.circleId, circles.id))
+    .innerJoin(parents, eq(parents.id, circles.parentId))
+    .where(
+      and(
+        eq(checkins.promptTokenHash, tokenHash),
+        gt(checkins.promptLinkExpiresAt, now),
+        activeSenior,
+      ),
+    );
+  return senior ?? null;
+}
+
+export async function dayLinkAlive(token: string, now = new Date()): Promise<boolean> {
+  return (await findSeniorByDayLink(getDb(), hashDayLink(token), now)) !== null;
+}
+
+/** Swaps a live one-day link for a senior session that reaches check-in only. */
+export async function openDayLink(token: string, now = new Date()): Promise<boolean> {
+  const db = getDb();
+  const doorHash = hashDayLink(token);
+  const senior = await findSeniorByDayLink(db, doorHash, now);
+  if (!senior) return false;
+  await setSeniorCookie(
+    await createSeniorSession(
+      db,
+      { membershipId: senior.membershipId, door: "day", doorHash },
+      now,
+    ),
   );
   return true;
 }

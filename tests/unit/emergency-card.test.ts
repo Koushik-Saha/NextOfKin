@@ -636,7 +636,7 @@ describe("emergency contacts keep a calling order", () => {
     void b;
   });
 
-  it("one switch means texts, and email too only when there is an address", async () => {
+  it("one switch says whether this contact is told about a missed check-in", async () => {
     await signIn();
     const id = await create();
     const contactId = await add(contactsList, id, {
@@ -647,15 +647,11 @@ describe("emergency contacts keep a calling order", () => {
     });
     const stored = async () =>
       (await db.select().from(s.emergencyContacts).where(eq(s.emergencyContacts.id, contactId)))[0];
-    expect(await stored()).toMatchObject({ notifySms: true, notifyEmail: false });
+    expect(await stored()).toMatchObject({ notifyOnMiss: true });
     await call(contactRow.PATCH, "PATCH", { id, contactId }, { email: "Ana@Example.com" });
-    expect(await stored()).toMatchObject({
-      email: "ana@example.com",
-      notifySms: true,
-      notifyEmail: true,
-    });
+    expect(await stored()).toMatchObject({ email: "ana@example.com", notifyOnMiss: true });
     await call(contactRow.PATCH, "PATCH", { id, contactId }, { notifyOnMiss: false });
-    expect(await stored()).toMatchObject({ notifySms: false, notifyEmail: false });
+    expect(await stored()).toMatchObject({ notifyOnMiss: false });
   });
 });
 

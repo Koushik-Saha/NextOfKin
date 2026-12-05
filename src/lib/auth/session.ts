@@ -2,6 +2,7 @@ import { and, eq, gt, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import {
+  checkins,
   circles,
   memberRole,
   memberships,
@@ -124,6 +125,8 @@ async function loadSession(id: string, now: Date): Promise<Session | null> {
         status: memberships.status,
         linkTokenHash: memberships.linkTokenHash,
       },
+      // Door "day": the morning text's link, alive only while that day's link is.
+      dayLink: checkins.promptTokenHash,
       parent: { id: parents.id, phone: parents.phone, deletedAt: parents.deletedAt },
     })
     .from(sessions)
@@ -131,6 +134,15 @@ async function loadSession(id: string, now: Date): Promise<Session | null> {
     .leftJoin(memberships, eq(memberships.id, sessions.membershipId))
     .leftJoin(circles, eq(circles.id, memberships.circleId))
     .leftJoin(parents, eq(parents.id, circles.parentId))
+    .leftJoin(
+      checkins,
+      and(
+        eq(sessions.door, "day"),
+        eq(checkins.parentId, parents.id),
+        eq(checkins.promptTokenHash, sessions.doorHash),
+        gt(checkins.promptLinkExpiresAt, now),
+      ),
+    )
     .where(live);
   if (!row) return null;
 
@@ -144,7 +156,11 @@ async function loadSession(id: string, now: Date): Promise<Session | null> {
     if (member.role !== "senior" || member.status !== "active" || parent.deletedAt) return null;
     // Replacing or clearing the link, or changing the phone, ends every session that came through it.
     const current =
-      door === "link" ? member.linkTokenHash : parent.phone && hashPhone(parent.phone);
+      door === "link"
+        ? member.linkTokenHash
+        : door === "day"
+          ? row.dayLink
+          : parent.phone && hashPhone(parent.phone);
     if (!current || !safeEqual(current, doorHash)) return null;
     session = { kind: "senior", membershipId: member.id, parentId: parent.id, door };
   }
@@ -187,12 +203,14 @@ export async function requireUser(now = new Date()): Promise<CurrentUser> {
 
 /** The mirror image, for senior surfaces. Pass door: "link" where a text code is not enough (D9). */
 export async function requireSenior(
-  { door }: { door?: SeniorDoor } = {},
+  { door }: { door?: SeniorDoor | readonly SeniorDoor[] } = {},
   now = new Date(),
 ): Promise<SeniorSession> {
   const session = (await readCookie(SENIOR_COOKIE, now)) ?? (await readCookie(SESSION_COOKIE, now));
   if (!session) throw new HttpError(401);
-  if (session.kind !== "senior" || (door && session.door !== door)) throw new HttpError(403);
+  const doors = door === undefined ? null : typeof door === "string" ? [door] : door;
+  if (session.kind !== "senior" || (doors && !doors.includes(session.door)))
+    throw new HttpError(403);
   return session;
 }
 
@@ -225,8 +243,9 @@ export async function requireMembership(
   return { user, membership };
 }
 
+/** A link (door a, or that morning's text) leads to check-in; a text code leads to who-can-see (D9). */
 export const seniorHome = (door: SeniorDoor) =>
-  door === "link" ? "/senior/checkin" : "/senior/who-can-see";
+  door === "otp" ? "/senior/who-can-see" : "/senior/checkin";
 
 /**
  * For child pages. 401 goes to sign-in and comes back afterwards. A senior goes back to their own
@@ -248,7 +267,7 @@ export async function pageGuard<T>(returnTo: string, guard: () => Promise<T>): P
 
 /** For senior pages. Never an error and never a sign-in form: just the next calm place to be. */
 export async function seniorPageGuard(
-  options: { door?: SeniorDoor } = {},
+  options: { door?: SeniorDoor | readonly SeniorDoor[] } = {},
   otherwise: "/senior/start" | "/senior/code" = "/senior/start",
 ): Promise<SeniorSession> {
   try {

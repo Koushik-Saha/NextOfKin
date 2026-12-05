@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { OUTBOX } from "./env";
+import { sql } from "./family";
 
 test.use({ viewport: { width: 390, height: 844 }, timezoneId: "America/Denver" });
 
@@ -96,7 +97,12 @@ test("set up with skips, land on the dashboard, and the link opens the senior’
 
   await expect(page.getByRole("heading", { name: "Margaret Ellis" })).toBeVisible();
   await expect(page.locator("main img")).toHaveCount(1);
-  await expect(page.getByText("Starts after Margaret opens their link")).toBeVisible();
+  // Step 11: until Margaret's phone reports a zone, the check-in runs in the zone it was set up in.
+  await expect(page.getByText("Not yet · due 9:00 AM")).toBeVisible();
+  const [zones] = await sql("select setup_timezone, senior_timezone from parents where id = $1", [
+    parentId,
+  ]);
+  expect(zones).toEqual({ setup_timezone: "America/Denver", senior_timezone: null });
   // The new account has no name yet, but still counts.
   await expect(page.getByText("2 people · Margaret")).toBeVisible();
   await expect(page.getByRole("link", { name: "View Emergency Card" })).toBeVisible();

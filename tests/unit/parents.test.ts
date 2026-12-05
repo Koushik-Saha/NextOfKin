@@ -90,11 +90,7 @@ describe("POST /api/v1/parents", () => {
       { role: "senior", status: "active", userId: null },
     ]);
     expect(members.find((m) => m.role === "senior")!.linkTokenHash).toBeTruthy();
-    expect(members.find((m) => m.role === "admin")).toMatchObject({
-      notifyPush: true,
-      notifySms: true,
-      notifyEmail: true,
-    });
+    expect(members.find((m) => m.role === "admin")).toMatchObject({ status: "active" });
     expect(await row(s.parents, id)).toMatchObject({
       ...PROFILE,
       dnrStatus: "unknown",
@@ -475,13 +471,12 @@ describe("each wizard step writes exactly its columns", () => {
       await db.select().from(s.emergencyContacts).where(eq(s.emergencyContacts.parentId, id))
     ).sort((a, b) => a.callOrder - b.callOrder);
     expect(
-      saved.map(({ name, callOrder, phone, email, notifySms, notifyEmail }) => ({
+      saved.map(({ name, callOrder, phone, email, notifyOnMiss }) => ({
         name,
         callOrder,
         phone,
         email,
-        notifySms,
-        notifyEmail,
+        notifyOnMiss,
       })),
     ).toEqual([
       {
@@ -489,24 +484,21 @@ describe("each wizard step writes exactly its columns", () => {
         callOrder: 1,
         phone: "+12135550119",
         email: "sarah@example.com",
-        notifySms: true,
-        notifyEmail: true,
+        notifyOnMiss: true,
       },
       {
         name: "David",
         callOrder: 2,
         phone: "+12135550164",
         email: null,
-        notifySms: true,
-        notifyEmail: false,
+        notifyOnMiss: true,
       },
       {
         name: "Ana",
         callOrder: 3,
         phone: "+12135550101",
         email: null,
-        notifySms: false,
-        notifyEmail: false,
+        notifyOnMiss: false,
       },
     ]);
 
@@ -518,7 +510,7 @@ describe("each wizard step writes exactly its columns", () => {
       relationship: c.relationship,
       phone: c.phone,
       email: c.email,
-      notifyOnMiss: c.notifySms,
+      notifyOnMiss: c.notifyOnMiss,
     }));
     expect((await putContacts(json("PUT", reordered), ctx({ id }))).status).toBe(204);
     const after = await db

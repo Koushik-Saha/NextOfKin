@@ -46,21 +46,6 @@ const TABLES = {
 type AnyTable = typeof conditions;
 const table = (section: Section) => TABLES[section] as unknown as AnyTable;
 
-/** Stored columns for a contact: one "tell them" switch means texts, and email when there is one. */
-function contactColumns(
-  values: Partial<AddInput<"emergency-contacts">>,
-  current?: { email: string | null; notifySms: boolean },
-) {
-  const { notifyOnMiss, ...rest } = values;
-  const notify = notifyOnMiss ?? current?.notifySms ?? false;
-  const email = values.email !== undefined ? values.email : (current?.email ?? null);
-  const touchesNotify = notifyOnMiss !== undefined || values.email !== undefined;
-  return {
-    ...rest,
-    ...(touchesNotify ? { notifySms: notify, notifyEmail: notify && Boolean(email) } : {}),
-  };
-}
-
 async function write<T>(parentId: string, actor: CurrentUser, change: (tx: DbOrTx) => Promise<T>) {
   return getDb().transaction(async (tx) => {
     const result = await change(tx);
@@ -106,7 +91,7 @@ export async function listRows(section: Section, parentId: string) {
           relationship: emergencyContacts.relationship,
           phone: emergencyContacts.phone,
           email: emergencyContacts.email,
-          notifyOnMiss: sql<boolean>`${emergencyContacts.notifySms} or ${emergencyContacts.notifyEmail}`,
+          notifyOnMiss: emergencyContacts.notifyOnMiss,
           callOrder: emergencyContacts.callOrder,
         })
         .from(emergencyContacts)
@@ -144,7 +129,7 @@ export async function addRow<S extends Section>(
         .from(emergencyContacts)
         .where(eq(emergencyContacts.parentId, parentId));
       columns = {
-        ...contactColumns(values as AddInput<"emergency-contacts">),
+        ...(values as AddInput<"emergency-contacts">),
         callOrder: (last?.n ?? 0) + 1,
       };
     }
@@ -173,11 +158,12 @@ export async function updateRow<S extends Section>(
     if (section === "emergency-contacts") {
       const { position, ...fields } = patch as PatchInput<"emergency-contacts">;
       const [current] = await tx
-        .select({ email: emergencyContacts.email, notifySms: emergencyContacts.notifySms })
+        .select({ id: emergencyContacts.id })
         .from(emergencyContacts)
         .where(own);
       if (!current) return false;
-      const set = contactColumns(fields, current);
+      // The switch is stored as it is; which channels it uses lives in notification_preferences.
+      const set = fields;
       if (Object.keys(set).length > 0) await tx.update(emergencyContacts).set(set).where(own);
       else await tx.update(emergencyContacts).set({ updatedAt: new Date() }).where(own);
       if (position !== undefined) await renumberContacts(tx, parentId, [rowId, position]);

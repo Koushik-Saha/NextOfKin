@@ -9,7 +9,10 @@ export type TodayStatus =
   | { state: "pending"; due: string }
   | { state: "missed"; due: string };
 
-type Parent = Pick<typeof parents.$inferSelect, "id" | "checkinTime" | "seniorTimezone">;
+type Parent = Pick<
+  typeof parents.$inferSelect,
+  "id" | "checkinTime" | "seniorTimezone" | "setupTimezone"
+>;
 
 /** The senior's calendar date and clock, never the viewer's (Q7). */
 export function localDate(now: Date, timeZone: string): string {
@@ -37,8 +40,9 @@ export async function todayStatus(
   now = new Date(),
 ): Promise<TodayStatus> {
   if (!parent.checkinTime) return { state: "not_set_up" };
-  if (!parent.seniorTimezone) return { state: "waiting_for_first_visit" };
-  const zone = parent.seniorTimezone;
+  // Until the senior's device reports its zone, the zone it was set up in is used (Step 11).
+  const zone = parent.seniorTimezone ?? parent.setupTimezone;
+  if (!zone) return { state: "waiting_for_first_visit" };
   const [row] = await db
     .select()
     .from(checkins)

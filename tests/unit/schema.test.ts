@@ -39,6 +39,8 @@ const EXTRA_TABLES = [
   "push_subscriptions",
   "retired_senior_links",
   "phone_otps",
+  // Step 11: who is told about a missed check-in, on which channel (S13).
+  "notification_preferences",
 ];
 
 type Rows = Record<string, string>[];
@@ -128,7 +130,7 @@ async function newFamily(on = db) {
 }
 
 describe("migrations", () => {
-  it("apply to an empty database and create all 17 spec tables plus the 6 extras", async () => {
+  it("apply to an empty database and create all 17 spec tables plus the 7 extras", async () => {
     await onEmptyDatabase(async (on) => {
       expect(await tables(on)).toEqual([]);
       await migrate(on, { migrationsFolder: MIGRATIONS });
@@ -206,6 +208,7 @@ describe("conventions", () => {
     expect(named(/deleted/)).toEqual(["parents.deleted_at"]);
     expect(named(/passw|passcode|\bpin\b/)).toEqual([]);
     expect(named(/token/).sort()).toEqual([
+      "checkins.prompt_token_hash",
       "magic_link_tokens.token_hash",
       "memberships.invite_token_hash",
       "memberships.link_token_hash",
@@ -279,14 +282,18 @@ describe("spec additions", () => {
       removal_status: "pending done dismissed",
       session_kind: "user senior",
       insurance_kind: "medicare medicaid private other",
-      senior_door: "link otp",
+      senior_door: "link otp day",
     });
   });
 
   it("has no time zone that a child could set", async () => {
     const zones = (await columns()).filter((c) => /zone|tz/.test(c.column_name));
-    expect(zones.map((c) => `${c.table_name}.${c.column_name}`)).toEqual([
+    // Step 11: the zone each day was run in, and the child's browser zone, kept only as the
+    // fallback until the senior's device reports one. Neither is ever chosen by a person.
+    expect(zones.map((c) => `${c.table_name}.${c.column_name}`).sort()).toEqual([
+      "checkins.time_zone",
       "parents.senior_timezone",
+      "parents.setup_timezone",
     ]);
   });
 });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { timezoneSchema } from "./timezone";
 import { phoneSchema } from "./phone";
 
 // Field rules for the setup wizard. The S07 field spec was not available, so these limits and
@@ -123,6 +124,8 @@ export const parentPatchSchema = profileSchema
     noRegularMeds: z.boolean().optional(),
     checklistDismissed: z.boolean().optional(),
     photoDocumentId: z.uuid().nullable().optional(),
+    /** The Admin's browser zone, kept as the check-in fallback until the senior's device reports one. */
+    browserTimezone: timezoneSchema.optional(),
   })
   .strict();
 

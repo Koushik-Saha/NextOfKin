@@ -313,7 +313,7 @@ describe("pages", () => {
     "%s is guarded",
     (file) => {
       expect(readFileSync(file, "utf8")).toMatch(
-        /guarded\([\s\S]*await require(User|Membership|Senior)\(/,
+        /guarded\([\s\S]*await require(User|Membership|Senior|Cron)\(/,
       );
     },
   );

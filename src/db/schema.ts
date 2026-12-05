@@ -66,7 +66,8 @@ export const insuranceKind = pgEnum("insurance_kind", ["medicare", "medicaid", "
 export const alertChannel = pgEnum("alert_channel", ["push", "sms", "email"]);
 export const alertStatus = pgEnum("alert_status", ["queued", "sent", "failed"]);
 export const sessionKind = pgEnum("session_kind", ["user", "senior"]);
-export const seniorDoor = pgEnum("senior_door", ["link", "otp"]);
+/** "day": the one-day link in that morning's check-in text (Step 11); it reaches check-in only. */
+export const seniorDoor = pgEnum("senior_door", ["link", "otp", "day"]);
 export const removalStatus = pgEnum("removal_status", ["pending", "done", "dismissed"]);
 
 export const users = pgTable("users", {
@@ -102,6 +103,11 @@ export const parents = pgTable("parents", {
   checkinTime: time("checkin_time"),
   graceMinutes: integer("grace_minutes").notNull().default(120),
   seniorTimezone: text("senior_timezone"),
+  /**
+   * Step 11: the time zone of the child's browser when the check-in was set up. Used only until the
+   * senior's own device reports one, and every day it is used is written to the audit log.
+   */
+  setupTimezone: text("setup_timezone"),
   smsPromptEnabled: flag("sms_prompt_enabled", true),
   missAlertsEnabled: flag("miss_alerts_enabled", true),
   cardUpdatedAt: instant("card_updated_at"),
@@ -145,9 +151,6 @@ export const memberships = pgTable(
     consentAt: instant("consent_at"),
     /** The senior's personal check-in link. Clearing or replacing it revokes the link. */
     linkTokenHash: text("link_token_hash").unique(),
-    notifyPush: flag("notify_push", false),
-    notifySms: flag("notify_sms", false),
-    notifyEmail: flag("notify_email", false),
     ...timestamps(),
   },
   (t) => [
@@ -248,8 +251,8 @@ export const emergencyContacts = pgTable(
     phone: text("phone").notNull(),
     callOrder: integer("call_order").notNull(),
     email: text("email"),
-    notifySms: flag("notify_sms", false),
-    notifyEmail: flag("notify_email", false),
+    /** S13: the master switch for telling this contact about a missed check-in. */
+    notifyOnMiss: flag("notify_on_miss", false),
     ...timestamps(),
   },
   (t) => [index().on(t.parentId)],
@@ -288,6 +291,13 @@ export const checkins = pgTable(
     resolvedByUserId: actor("resolved_by_user_id"),
     resolution: checkinResolution("resolution"),
     resolutionNote: text("resolution_note"),
+    // Step 11. The zone the day was worked out in, and the morning text with its one-day link.
+    timeZone: text("time_zone"),
+    promptSentAt: instant("prompt_sent_at"),
+    promptTokenHash: text("prompt_token_hash").unique(),
+    promptLinkExpiresAt: instant("prompt_link_expires_at"),
+    promptAttempts: integer("prompt_attempts").notNull().default(0),
+    promptError: text("prompt_error"),
     ...timestamps(),
   },
   (t) => [unique().on(t.parentId, t.localDate)],
@@ -318,6 +328,39 @@ export const alerts = pgTable(
     check(
       "alerts_one_recipient",
       sql`num_nonnulls(${t.membershipId}, ${t.emergencyContactId}) = 1`,
+    ),
+  ],
+);
+
+/**
+ * S13 (Step 11): who is told about a missed check-in, on which channel. One row per recipient and
+ * channel; no row means the channel's default (on). Admins have push, text and email; emergency
+ * contacts have text and email, and their own master switch (emergency_contacts.notify_on_miss).
+ * Viewers are never alerted (decision 3), so they have no rows.
+ */
+export const notificationPreferences = pgTable(
+  "notification_preferences",
+  {
+    id: id(),
+    membershipId: uuid("membership_id").references(() => memberships.id, { onDelete: "cascade" }),
+    emergencyContactId: uuid("emergency_contact_id").references(() => emergencyContacts.id, {
+      onDelete: "cascade",
+    }),
+    channel: alertChannel("channel").notNull(),
+    enabled: boolean("enabled").notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    unique().on(t.membershipId, t.channel),
+    unique().on(t.emergencyContactId, t.channel),
+    index().on(t.emergencyContactId),
+    check(
+      "notification_preferences_one_recipient",
+      sql`num_nonnulls(${t.membershipId}, ${t.emergencyContactId}) = 1`,
+    ),
+    check(
+      "notification_preferences_no_contact_push",
+      sql`${t.emergencyContactId} is null or ${t.channel} <> 'push'`,
     ),
   ],
 );
