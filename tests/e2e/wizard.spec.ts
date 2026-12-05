@@ -133,7 +133,9 @@ test("set up with skips, land on the dashboard, and the link opens the senior’
   const phone = await senior.newPage();
   await phone.goto(link);
   await expect(phone).toHaveURL("/senior/checkin");
-  await expect(phone.getByRole("heading", { name: "Hello, Margaret" })).toBeVisible();
+  await expect(
+    phone.getByRole("heading", { name: /^(Hello|Good (morning|afternoon|evening)), Margaret$/ }),
+  ).toBeVisible();
   await phone.waitForResponse((r) => r.url().endsWith("/api/v1/senior/timezone"));
   await senior.close();
 

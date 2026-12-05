@@ -68,6 +68,8 @@
 @utility type-senior-greeting { font-size: 2rem; line-height: 2.5rem; font-weight: 700; }
 @utility type-senior-body { font-size: 1.5rem; line-height: 2.125rem; }
 @utility type-senior-ok { font-size: 2.5rem; line-height: 3rem; font-weight: 700; }
+/* S16 confirmation: "Done — have a good day, Margaret." (design doc, 25/700) */
+@utility type-senior-done { font-size: 1.5625rem; line-height: 2.125rem; font-weight: 700; }
 @utility type-senior-action { font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; }
 @utility type-senior-support { font-size: 1.25rem; line-height: 1.75rem; }
 

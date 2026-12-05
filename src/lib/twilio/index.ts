@@ -22,3 +22,28 @@ export async function sendSms(sms: Sms): Promise<void> {
     ...sms,
   });
 }
+
+/**
+ * Whether a webhook really came from Twilio (Spec §5): X-Twilio-Signature over the public URL
+ * Twilio called and every posted field. With no auth token configured nothing is trusted.
+ */
+export function isTwilioSignatureValid(
+  url: string,
+  params: Record<string, string>,
+  signature: string | null,
+): boolean {
+  const token = process.env.TWILIO_AUTH_TOKEN;
+  if (!token || !signature) return false;
+  return twilio.validateRequest(token, signature, url, params);
+}
+
+/** A reply in the webhook's own answer (TwiML), so no second request to Twilio is needed. */
+export function twimlReply(message: string | null): Response {
+  const escaped = message?.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const body = escaped
+    ? `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${escaped}</Message></Response>`
+    : `<?xml version="1.0" encoding="UTF-8"?><Response/>`;
+  return new Response(body, {
+    headers: { "Content-Type": "text/xml; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}

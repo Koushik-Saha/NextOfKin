@@ -313,7 +313,7 @@ describe("pages", () => {
     "%s is guarded",
     (file) => {
       expect(readFileSync(file, "utf8")).toMatch(
-        /guarded\([\s\S]*await require(User|Membership|Senior|Cron)\(/,
+        /guarded\([\s\S]*await require(User|Membership|Senior|Cron|Twilio)\(/,
       );
     },
   );
@@ -324,7 +324,13 @@ describe("pages", () => {
       .filter((file) =>
         /requireSenior|seniorPageGuard/.test(readFileSync(path.join("src/app", file), "utf8")),
       );
-    expect(users.filter((file) => !/^(senior|api\/v1\/senior)\//.test(file))).toEqual([]);
+    // Spec §4 puts the senior's check-in answer at /checkins/respond; it is the one exception.
+    expect(
+      users.filter(
+        (file) =>
+          !/^(senior|api\/v1\/senior)\//.test(file) && file !== "api/v1/checkins/respond/route.ts",
+      ),
+    ).toEqual([]);
   });
 });
 
