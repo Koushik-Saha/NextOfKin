@@ -222,7 +222,11 @@ export async function resolveRemovalRequest(
       .for("update");
     if (!request) return "not_found";
     if (request.status !== "pending") return "not_pending";
-    if (decision === "remove") return removeLocked(tx, parentId, actor, request.target);
+    if (decision === "remove") {
+      const removed = await removeLocked(tx, parentId, actor, request.target);
+      if (removed === "ok") await audit(tx, parentId, actor.id, "removal_request.done");
+      return removed;
+    }
     await tx
       .update(removalRequests)
       .set({ status: "dismissed", resolvedAt: new Date(), resolvedByUserId: actor.id })

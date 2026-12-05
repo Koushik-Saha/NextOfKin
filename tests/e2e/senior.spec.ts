@@ -488,3 +488,120 @@ test("a tap made offline is kept on the phone, and sent when the page opens agai
   expect(row.status).toBe("ok");
   await context.close();
 });
+
+// ---- Step 14: S17, who can see, and asking to remove someone (decision Q3) ----
+
+test("ask to remove someone: the family is told, an Admin removes them, the page says so", async ({
+  page,
+  browser,
+}) => {
+  const home = await checkinFamily(page);
+  const [circle] = await sql("select id from circles where parent_id = $1", [home.parentId]);
+  await sql(
+    "update users set display_name = 'Sarah' where id = (select user_id from memberships where circle_id = $1 and role = 'admin')",
+    [circle.id],
+  );
+  const tomContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const tom = await tomContext.newPage();
+  const tomId = await signIn(tom);
+  await sql("update users set display_name = 'Tom' where id = $1", [tomId]);
+  await sql(
+    "insert into memberships (circle_id, user_id, role, status, relationship) values ($1, $2, 'admin', 'active', 'son')",
+    [circle.id, tomId],
+  );
+
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const phone = await context.newPage();
+  await phone.goto(`/senior/t/${home.token}`);
+  await phone.getByRole("link", { name: "Who can see my info?" }).click();
+  await expect(phone).toHaveURL("/senior/who-can-see");
+  await expect(phone.getByText("Tom, your son — can see and change things")).toBeVisible();
+  await expect(phone.getByText("Sarah — can see and change things")).toBeVisible();
+  await expectSeniorRules(phone);
+  expect(await phone.locator("main").innerText()).not.toMatch(/admin|viewer|revoke/i);
+
+  // Nothing is sent until Margaret says so in the dialog: Cancel leaves no request behind.
+  await phone.getByRole("button", { name: "Ask to remove Tom" }).click();
+  const dialog = phone.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await phone.waitForTimeout(1000);
+  expect(await sql("select * from removal_requests where parent_id = $1", [home.parentId])).toEqual(
+    [],
+  );
+
+  await phone.getByRole("button", { name: "Ask to remove Tom" }).click();
+  await expect(dialog).toContainText(
+    "Ask your family to remove Tom? Tom keeps access until your family removes them. Your family will be told you asked.",
+  );
+  await dialog.getByRole("button", { name: "Send request" }).click();
+  await expect(phone.getByText("We told your family you want Tom removed.")).toBeVisible();
+  await expect(
+    phone.getByText(/^You asked on [A-Z][a-z]{2} \d{1,2} — waiting for your family\.$/),
+  ).toBeVisible();
+  await expect(phone.getByRole("button", { name: "Ask to remove Tom" })).toHaveCount(0);
+  await expectSeniorRules(phone);
+
+  // Sarah answers it from the family circle.
+  await page.goto(`/dashboard/parents/${home.parentId}/family`);
+  const request = page
+    .getByRole("status")
+    .filter({ hasText: "Margaret asked to remove Tom from the circle." });
+  await request.getByRole("button", { name: "Remove Tom" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove Tom" }).click();
+  await expect(request).toHaveCount(0);
+
+  await phone.reload();
+  await expect(phone.getByText("Tom was removed, as you asked.")).toBeVisible();
+  await expect(phone.getByText(/^Tom, your son/)).toHaveCount(0);
+  // Sarah is now the only one who looks after the card, so she can't be asked about.
+  await expect(
+    phone.getByText("This person manages your card — ask them if you want changes."),
+  ).toBeVisible();
+  await expect(phone.getByRole("button", { name: /^Ask to remove/ })).toHaveCount(0);
+  await expectSeniorRules(phone);
+
+  // Tom's open session no longer reaches Margaret's card.
+  await tom.goto(`/dashboard/parents/${home.parentId}/card`);
+  await expect(tom.getByText(/could not be found|404/i).first()).toBeVisible();
+  await context.close();
+  await tomContext.close();
+});
+
+test("offline, the list stays and asking waits, with the reason in words", async ({
+  page,
+  browser,
+}) => {
+  const home = await checkinFamily(page);
+  const [circle] = await sql("select id from circles where parent_id = $1", [home.parentId]);
+  const otherContext = await browser.newContext();
+  const other = await otherContext.newPage();
+  const otherId = await signIn(other);
+  await sql("update users set display_name = 'Dan' where id = $1", [otherId]);
+  await sql(
+    "insert into memberships (circle_id, user_id, role, status, relationship) values ($1, $2, 'viewer', 'active', 'nephew')",
+    [circle.id, otherId],
+  );
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const phone = await context.newPage();
+  await phone.goto(`/senior/t/${home.token}`);
+  await phone.goto("/senior/who-can-see");
+  await expect(
+    phone.getByText("Dan, your nephew — can look, but can’t change anything"),
+  ).toBeVisible();
+  await context.setOffline(true);
+  await expect(
+    phone.getByText(
+      /^You’re offline\. Last updated \d{1,2}:\d{2} (AM|PM)\. Asking to remove someone has to wait until you’re connected again\.$/,
+    ),
+  ).toBeVisible();
+  await expect(phone.getByRole("button", { name: "Ask to remove Dan" })).toBeDisabled();
+  await expectSeniorRules(phone);
+  await context.setOffline(false);
+  await expect(phone.getByRole("button", { name: "Ask to remove Dan" })).toBeEnabled();
+  expect(await sql("select * from removal_requests where parent_id = $1", [home.parentId])).toEqual(
+    [],
+  );
+  await context.close();
+  await otherContext.close();
+});

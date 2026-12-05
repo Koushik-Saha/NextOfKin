@@ -318,17 +318,21 @@ describe("pages", () => {
     },
   );
 
+  // Spec §4 puts these senior actions under the parent's own addresses; they are the exceptions.
+  const SPEC_SENIOR_ROUTES = [
+    "api/v1/checkins/respond/route.ts",
+    "api/v1/parents/[id]/removal-requests/route.ts",
+  ];
+
   it("only senior code accepts a senior session", () => {
     const users = readdirSync("src/app", { recursive: true, encoding: "utf8" })
       .filter((file) => /\.tsx?$/.test(file))
       .filter((file) =>
         /requireSenior|seniorPageGuard/.test(readFileSync(path.join("src/app", file), "utf8")),
       );
-    // Spec §4 puts the senior's check-in answer at /checkins/respond; it is the one exception.
     expect(
       users.filter(
-        (file) =>
-          !/^(senior|api\/v1\/senior)\//.test(file) && file !== "api/v1/checkins/respond/route.ts",
+        (file) => !/^(senior|api\/v1\/senior)\//.test(file) && !SPEC_SENIOR_ROUTES.includes(file),
       ),
     ).toEqual([]);
   });
