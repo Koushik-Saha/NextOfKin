@@ -214,8 +214,16 @@ export function FamilyStep({ parent }: { parent: WizardParent }) {
             <QrCode text={seniorLink} label={`QR code for ${name}’s personal link`} />
             <div className="type-body-sm flex flex-col gap-1 text-ink-2">
               <p className="font-bold text-ink">Add it to {name}’s home screen</p>
-              <p>iPhone: open the link in Safari, tap Share, then “Add to Home Screen”.</p>
-              <p>Android: open the link in Chrome, tap the ⋮ menu, then “Add to Home screen”.</p>
+              {/* Step 19: as Safari (iOS 17.2 to 26) and Chrome for Android show it today. */}
+              <p>
+                iPhone: open the link in Safari. Tap Share (on iOS 26, tap ⋯ first), then “Add to
+                Home Screen”, then Add.
+              </p>
+              <p>
+                Android: open the link in Chrome. Tap ⋮, then “Add to Home screen” or “Install app”,
+                then Install (or Add).
+              </p>
+              <p>The icon opens {name}’s “I’m OK” page.</p>
             </div>
           </>
         ) : (

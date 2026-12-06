@@ -3,6 +3,7 @@
 import { BellRing } from "lucide-react";
 import { useEffect, useState } from "react";
 import { send } from "@/components/forms/api";
+import { registerServiceWorker } from "@/components/pwa/offline-copies";
 import { Btn } from "@/components/ui/Btn";
 
 type State = "checking" | "unsupported" | "off" | "on" | "blocked" | "failed";
@@ -36,7 +37,7 @@ export function PushOptIn({ publicKey }: { publicKey: string }) {
     void (async () => {
       if (!supported()) return live && setState("unsupported");
       if (Notification.permission === "denied") return live && setState("blocked");
-      const registration = await navigator.serviceWorker.getRegistration("/sw.js");
+      const registration = await navigator.serviceWorker.getRegistration("/");
       const subscription = await registration?.pushManager.getSubscription();
       if (live) setState(subscription ? "on" : "off");
     })();
@@ -48,7 +49,8 @@ export function PushOptIn({ publicKey }: { publicKey: string }) {
   async function turnOn() {
     setState("checking");
     try {
-      const registration = await navigator.serviceWorker.register("/sw.js");
+      const registration = await registerServiceWorker();
+      if (!registration) return setState("failed");
       if ((await Notification.requestPermission()) !== "granted") return setState("blocked");
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,

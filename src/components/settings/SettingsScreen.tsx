@@ -4,6 +4,7 @@ import { Clock, Download, LogOut, Mail, Printer, Shield, TriangleAlert, Users } 
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { useOnline } from "@/components/emergency-card/OnlineState";
+import { clearOfflineCopies } from "@/components/pwa/offline-copies";
 import { Banner } from "@/components/ui/Banner";
 import { Btn } from "@/components/ui/Btn";
 import { SectionLabel } from "@/components/ui/CardSection";
@@ -127,8 +128,10 @@ export function SettingsScreen({ email, parent }: { email: string; parent?: Pare
       (response) => response.ok,
       () => false,
     );
-    if (done) router.replace("/login");
-    else setProblem("We couldn’t log you out just now. Check your connection and try again.");
+    if (done) {
+      await clearOfflineCopies();
+      router.replace("/login");
+    } else setProblem("We couldn’t log you out just now. Check your connection and try again.");
   }
 
   async function remove(kind: "profile" | "account") {
@@ -143,6 +146,7 @@ export function SettingsScreen({ email, parent }: { email: string; parent?: Pare
     setBusy(false);
     setConfirming(null);
     if (response?.ok) {
+      await clearOfflineCopies();
       if (kind === "profile") router.replace("/dashboard");
       else router.replace("/");
       return;

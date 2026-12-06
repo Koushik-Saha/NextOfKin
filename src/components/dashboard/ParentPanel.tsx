@@ -3,6 +3,8 @@
 import { CalendarClock, FileText, Pill, Settings, Shield, Users, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { send } from "@/components/forms/api";
+import { useOnline } from "@/components/emergency-card/OnlineState";
+import { offlineCopyTime, saveForOffline } from "@/components/pwa/offline-copies";
 import { stepUrl } from "@/components/forms/WizardFrame";
 import { Banner } from "@/components/ui/Banner";
 import { Btn } from "@/components/ui/Btn";
@@ -77,6 +79,7 @@ export function ParentPanel({ initial, isAdmin }: { initial: ParentView; isAdmin
   const [parent, setParent] = useState(initial);
   const [fetchedAt, setFetchedAt] = useState(() => new Date());
   const [stale, setStale] = useState(false);
+  const online = useOnline();
   const name = firstName(parent.fullName);
 
   const refresh = useCallback(async () => {
@@ -85,6 +88,19 @@ export function ParentPanel({ initial, isAdmin }: { initial: ParentView; isAdmin
     setParent(latest.data);
     setFetchedAt(new Date());
     setStale(false);
+  }, [initial.id]);
+
+  // Opened offline (Step 19), this is the saved copy: the strip shows the time it was fetched.
+  useEffect(() => {
+    if (navigator.onLine) {
+      // Keeps this parent's card ready for airplane mode, even if it was never opened here.
+      const later = setTimeout(
+        () => saveForOffline([`/dashboard/parents/${initial.id}/card`]),
+        2000,
+      );
+      return () => clearTimeout(later);
+    }
+    void offlineCopyTime().then((time) => time && setFetchedAt(time));
   }, [initial.id]);
 
   useEffect(() => {
@@ -124,7 +140,7 @@ export function ParentPanel({ initial, isAdmin }: { initial: ParentView; isAdmin
 
   return (
     <section aria-labelledby={`parent-${parent.id}`} className="flex flex-col gap-4">
-      {stale && (
+      {(stale || !online) && (
         <p
           role="status"
           className="type-caption flex items-center gap-2 rounded-card bg-panel px-3 py-2 text-ink-2"

@@ -225,8 +225,9 @@ test("the dashboard keeps the last status when it can’t update", async ({ page
 
 test("typing before the page has loaded is never lost", async ({ page }) => {
   await signIn(page);
-  // A slow phone: the page is drawn, but its code arrives 3 seconds later.
-  await page.route("**/_next/static/chunks/**", async (route) => {
+  // A slow phone: the page is drawn, but its code arrives 3 seconds later. On the context, so the
+  // service worker's fetches are slowed too (Step 19).
+  await page.context().route("**/_next/static/chunks/**", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 3000));
     await route.continue();
   });

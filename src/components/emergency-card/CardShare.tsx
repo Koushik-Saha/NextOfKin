@@ -11,6 +11,7 @@ import { cx, focusRing } from "@/components/ui/cx";
 import { Dialog } from "@/components/ui/Dialog";
 import { formatLinkExpiry } from "@/components/ui/link-expiry";
 import { ShareSheet } from "@/components/ui/ShareSheet";
+import { useOnline } from "./OnlineState";
 
 export type ActiveLink = {
   id: string;
@@ -42,6 +43,7 @@ export function CardShare({
   links: ActiveLink[];
 }) {
   const router = useRouter();
+  const online = useOnline();
   const sheet = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [open, setOpen] = useState(false);
@@ -96,7 +98,14 @@ export function CardShare({
   const others = links.filter((link) => link.id !== made?.id);
   return (
     <>
-      <Btn variant="secondary" icon={<Share2 />} label="Share" onClick={() => setOpen(true)} />
+      {/* Offline (Step 19), sharing can't make or revoke a link. */}
+      <Btn
+        variant="secondary"
+        icon={<Share2 />}
+        label="Share"
+        disabled={!online}
+        onClick={() => setOpen(true)}
+      />
       <dialog
         ref={sheet}
         aria-labelledby={titleId}

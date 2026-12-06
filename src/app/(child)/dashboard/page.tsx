@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { ParentPanel } from "@/components/dashboard/ParentPanel";
 import { PushOptIn } from "@/components/dashboard/PushOptIn";
+import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Btn } from "@/components/ui/Btn";
+import { firstName } from "@/components/wizard/shared";
 import { pageGuard, requireUser } from "@/lib/auth/session";
 import { vapidPublicKey } from "@/lib/push";
 import { getParent, listParents } from "@/server/parents";
@@ -19,11 +21,14 @@ export default async function DashboardPage() {
   );
 
   const pushKey = vapidPublicKey();
+  // Step 19: offered once a parent's setup is done (their checklist is complete or put away).
+  const setUp = parents.find(({ parent }) => parent && !parent.showChecklist)?.parent;
 
   return (
     <>
       <main className="mx-auto flex max-w-[390px] flex-col gap-8 px-4 py-6">
         <h1 className="type-h1">NextOfKin</h1>
+        {setUp && <InstallBanner name={firstName(setUp.fullName)} />}
         {/* Only Admins are sent miss alerts (decision 3), so only they are asked about push. */}
         {pushKey && parents.some((p) => p.isAdmin) && <PushOptIn publicKey={pushKey} />}
         {parents.length === 0 ? (

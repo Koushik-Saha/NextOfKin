@@ -68,6 +68,10 @@ export default function PrivacyPage() {
             There are no passwords to steal: you sign in with a link we email you. The only cookies
             we set keep you signed in.
           </p>
+          <p>
+            So the card opens without a connection, your phone keeps a copy of it and of your
+            dashboard. Logging out removes it.
+          </p>
         </Pledge>
 
         <Pledge icon={<Users />} title="Who can see it">

@@ -4,7 +4,7 @@ import { CardHeader } from "@/components/emergency-card/CardHeader";
 import { CardShare } from "@/components/emergency-card/CardShare";
 import { EmergencyCardView } from "@/components/emergency-card/EmergencyCardView";
 import { OfflineStrip } from "@/components/emergency-card/OfflineStrip";
-import { Btn } from "@/components/ui/Btn";
+import { OnlineBtn } from "@/components/emergency-card/OnlineBtn";
 import { pageGuard, requireMembership } from "@/lib/auth/session";
 import { getEmergencyCard } from "@/server/emergency-card";
 import { listShareLinks, parentZone } from "@/server/share-links";
@@ -57,13 +57,16 @@ export default async function EmergencyCardPage({
               links={links}
             />
           )}
-          <Btn
+          {/* Offline, the saved card is read-only: printing and editing need the server. */}
+          <OnlineBtn
             variant="secondary"
             icon={<Printer />}
             label="Print"
             href={`/api/v1/parents/${id}/export.pdf`}
           />
-          {isAdmin && <Btn variant="secondary" icon={<Pencil />} label="Edit" href={editHref} />}
+          {isAdmin && (
+            <OnlineBtn variant="secondary" icon={<Pencil />} label="Edit" href={editHref} />
+          )}
         </div>
       </nav>
     </div>

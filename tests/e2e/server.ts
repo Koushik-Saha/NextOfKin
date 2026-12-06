@@ -32,6 +32,8 @@ async function main() {
       TWILIO_FROM_NUMBER: "",
       AWS_ACCESS_KEY_ID: "",
       AWS_SECRET_ACCESS_KEY: "",
+      // Lets a saved page start with no connection (see next.config.ts).
+      NOK_E2E_OFFLINE: "1",
     },
   });
   let stopping = false;

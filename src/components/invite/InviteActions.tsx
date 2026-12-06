@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SAVE_PROBLEMS } from "@/components/forms/api";
+import { clearOfflineCopies } from "@/components/pwa/offline-copies";
 import { Banner } from "@/components/ui/Banner";
 import { Btn } from "@/components/ui/Btn";
 import { signInHref } from "./links";
@@ -44,9 +45,9 @@ export function SwitchAccount({ token }: { token: string }) {
       loading={busy}
       onClick={() => {
         setBusy(true);
-        void fetch("/api/v1/auth/logout", { method: "POST" }).finally(() =>
-          window.location.assign(signInHref(token)),
-        );
+        void fetch("/api/v1/auth/logout", { method: "POST" })
+          .then(clearOfflineCopies, clearOfflineCopies)
+          .finally(() => window.location.assign(signInHref(token)));
       }}
     />
   );
