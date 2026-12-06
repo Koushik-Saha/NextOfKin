@@ -12,6 +12,7 @@ import * as s from "@/db/schema";
 import { createSession, setSessionCookie } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { jar } from "../support/cookie-jar";
+import { recordUmami } from "../support/umami";
 
 vi.mock("next/headers", () => ({ cookies: async () => jar }));
 
@@ -85,6 +86,19 @@ describe("making a link", () => {
       await db.select().from(s.auditLog).where(eq(s.auditLog.parentId, id)),
     ]);
     expect(everything).not.toContain(made.token);
+  });
+
+  it("counts a new link as card_shared, and nothing about it", async () => {
+    const { id } = await family();
+    const umami = recordUmami();
+    try {
+      expect((await makeLink(id)).status).toBe(201);
+      expect(umami.payloads).toEqual([
+        { website: "site-1", hostname: "localhost", url: "/", name: "card_shared" },
+      ]);
+    } finally {
+      umami.stop();
+    }
   });
 
   it("takes another expiry in the next year, and refuses one in the past or too far off", async () => {

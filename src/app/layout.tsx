@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Public_Sans } from "next/font/google";
 import type { ReactNode } from "react";
+import { Umami } from "@/components/analytics/Umami";
 import "./globals.css";
 
 const publicSans = Public_Sans({
@@ -17,7 +18,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={publicSans.variable}>
-      <body className="type-body bg-bg font-sans text-ink">{children}</body>
+      <body className="type-body bg-bg font-sans text-ink">
+        {children}
+        {/* Public and family pages only; the component itself draws nothing anywhere else. */}
+        <Umami src={process.env.UMAMI_SCRIPT_URL} websiteId={process.env.UMAMI_WEBSITE_ID} />
+      </body>
     </html>
   );
 }

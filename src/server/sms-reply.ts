@@ -22,8 +22,17 @@ export function isOk(body: string): boolean {
   return first === "ok" || first === "okay";
 }
 
-/** Returns the line to text back, or null for nothing. */
-export async function handleSmsReply(from: string, body: string, now = new Date()) {
+export type SmsOutcome = keyof typeof REPLIES;
+
+/**
+ * Returns the line to text back, and for the log what happened and to whose circle (ids only;
+ * never the text that came in).
+ */
+export async function handleSmsReply(
+  from: string,
+  body: string,
+  now = new Date(),
+): Promise<{ reply: string; outcome: SmsOutcome; parentId: string | null }> {
   const db = getDb();
   const phone = phoneSchema.safeParse(from);
   const seniors = phone.success
@@ -41,16 +50,23 @@ export async function handleSmsReply(from: string, body: string, now = new Date(
           ),
         )
     : [];
+  const answer = (outcome: SmsOutcome, parentId: string | null = null) => ({
+    reply: REPLIES[outcome],
+    outcome,
+    parentId,
+  });
 
   if (seniors.length === 0) {
     // Recorded without the number: the log says it happened, not who tried.
     await writeAudit(db, { parentId: null, action: "sms.unknown_sender" });
-    return REPLIES.unknown;
+    return answer("unknown");
   }
-  if (!isOk(body)) return REPLIES.howTo;
+  // A couple sharing one phone: neither parent id is logged, as the text could be either's.
+  if (!isOk(body)) return answer("howTo", seniors.length === 1 ? seniors[0].parentId : null);
   // A couple sharing one phone: an OK can't say which of them it is, so neither is checked in.
-  if (seniors.length > 1) return REPLIES.shared;
+  if (seniors.length > 1) return answer("shared");
 
-  const answer = await respondToCheckin(seniors[0].parentId, "sms", now);
-  return answer.ok ? REPLIES.thanks : REPLIES.notSetUp;
+  const { parentId } = seniors[0];
+  const checked = await respondToCheckin(parentId, "sms", now);
+  return answer(checked.ok ? "thanks" : "notSetUp", parentId);
 }

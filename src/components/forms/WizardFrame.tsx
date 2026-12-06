@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { trackEvent } from "@/components/analytics/track";
 import { Banner } from "@/components/ui/Banner";
 import { Btn } from "@/components/ui/Btn";
 import { ProgressSteps } from "@/components/ui/ProgressSteps";
@@ -47,7 +48,11 @@ export function WizardFrame({
     setSaving(true);
     setProblem(undefined);
     const result = await onSave();
-    if (result.ok) return router.push(result.data);
+    if (result.ok) {
+      // Step 20: the step number only.
+      trackEvent("wizard_step_completed", { step });
+      return router.push(result.data);
+    }
     setSaving(false);
     setProblem(result.problem);
   }

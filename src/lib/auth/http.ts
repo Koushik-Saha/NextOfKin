@@ -1,3 +1,7 @@
+import { unstable_rethrow } from "next/navigation";
+import { errorKind, log } from "@/lib/log";
+import { reportRouteError } from "@/lib/observability";
+
 /** Thrown by the guards. Never carries details that could reveal what exists. */
 export class HttpError extends Error {
   constructor(readonly status: 401 | 403) {
@@ -30,7 +34,40 @@ export async function readBody<T extends import("zod").ZodType>(
   throw new FieldProblem(fields);
 }
 
-/** Wraps a route handler so a guard's 401 or 403, or a FieldProblem, becomes the response. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Where a failed request was going, as ids only: the route with each parameter put back as its
+ * name (/api/v1/parents/[id]/medications/[medicationId]), and the parent's id when there is one.
+ * A token in the address becomes "[token]", so a secret never reaches a report.
+ */
+export async function routeOf(
+  args: unknown[],
+): Promise<{ route: string; parentId: string | null }> {
+  const request = args[0] instanceof Request ? args[0] : null;
+  const context = args[1] as { params?: Promise<Record<string, string | string[]>> } | undefined;
+  const params = (await context?.params?.catch(() => undefined)) ?? {};
+  const names = new Map<string, string>();
+  for (const [name, value] of Object.entries(params))
+    for (const one of [value].flat()) names.set(one, name);
+  const path = request ? new URL(request.url).pathname : "unknown";
+  const route = path
+    .split("/")
+    .map((segment) => {
+      const name = names.get(decodeURIComponent(segment));
+      return name ? `[${name}]` : segment;
+    })
+    .join("/");
+  const id = params.id;
+  const parentId =
+    route.includes("/parents/[id]") && typeof id === "string" && UUID.test(id) ? id : null;
+  return { route, parentId };
+}
+
+/**
+ * Wraps a route handler so a guard's 401 or 403, or a FieldProblem, becomes the response. Anything
+ * else is a 500, reported to Sentry and logged with the route and parent id, never with content.
+ */
 export function guarded<Args extends unknown[]>(handler: (...args: Args) => Promise<Response>) {
   return async (...args: Args): Promise<Response> => {
     try {
@@ -42,8 +79,15 @@ export function guarded<Args extends unknown[]>(handler: (...args: Args) => Prom
           { status: 422, headers: noStore },
         );
       }
-      if (!(error instanceof HttpError)) throw error;
-      return Response.json({ error: error.message }, { status: error.status, headers: noStore });
+      if (error instanceof HttpError) {
+        return Response.json({ error: error.message }, { status: error.status, headers: noStore });
+      }
+      // Next's own redirect() and notFound() are answers, not failures.
+      unstable_rethrow(error);
+      const where = await routeOf(args);
+      reportRouteError(error, where);
+      log.error("request_failed", { ...where, error: errorKind(error) });
+      return Response.json({ error: "server" }, { status: 500, headers: noStore });
     }
   };
 }

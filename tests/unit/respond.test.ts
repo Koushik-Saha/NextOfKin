@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import twilio from "twilio";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as createRoute } from "@/app/api/v1/parents/route";
 import { POST as respondRoute } from "@/app/api/v1/checkins/respond/route";
 import { POST as webhookRoute } from "@/app/api/v1/webhooks/twilio/sms/route";
@@ -327,5 +327,83 @@ describe("what S16 shows, on the senior's clock", () => {
   it("without a time zone or a check-in time, just says hello", async () => {
     const { id } = await margaret({ seniorTimezone: null, checkinTime: null });
     expect(await seniorToday(id)).toEqual({ state: "not_set_up", greeting: "Hello, Margaret" });
+  });
+});
+
+describe("Step 20: counted and logged, never with content", () => {
+  const umamiEvents = (calls: unknown[][]) =>
+    calls.map(([, init]) => JSON.parse((init as RequestInit).body as string).payload);
+
+  beforeEach(() => {
+    vi.stubEnv("UMAMI_SCRIPT_URL", "https://stats.example/script.js");
+    vi.stubEnv("UMAMI_WEBSITE_ID", "site-1");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it("a check-in is counted once a day, by method: the button is 'link', a text 'sms'", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-04T14:05:00Z") });
+    const sent = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null));
+    const button = await margaret();
+    const texted = await margaret();
+    expect(await openSeniorLink(button.link)).toBe(true);
+    await tap();
+    await tap();
+    jar.clear();
+    await text(texted.phone, "OK");
+    await text(texted.phone, "ok again");
+    expect(umamiEvents(sent.mock.calls)).toEqual([
+      expect.objectContaining({ name: "checkin_responded", data: { method: "link" } }),
+      expect.objectContaining({ name: "checkin_responded", data: { method: "sms" } }),
+    ]);
+  });
+
+  it("each text is one log line: last four digits, what happened, the parent id; never the text", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-04T14:05:00Z") });
+    const { id, phone } = await margaret();
+    const out = vi.spyOn(console, "log").mockImplementation(() => {});
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    await text(phone, "OK, took my Warfarin");
+    await text(phone, "Feeling dizzy after the Warfarin");
+    await text("+12135559999", "Who is this?");
+    await text(phone, "OK", "forged");
+    const lines = [...out.mock.calls, ...err.mock.calls].map(
+      ([line]) => JSON.parse(line as string) as Record<string, unknown>,
+    );
+    const shape = { time: expect.any(String), ms: expect.any(Number) };
+    expect(lines).toEqual([
+      {
+        ...shape,
+        level: "info",
+        event: "twilio_sms",
+        from_last4: phone.slice(-4),
+        outcome: "thanks",
+        parentId: id,
+      },
+      {
+        ...shape,
+        level: "info",
+        event: "twilio_sms",
+        from_last4: phone.slice(-4),
+        outcome: "howTo",
+        parentId: id,
+      },
+      {
+        ...shape,
+        level: "info",
+        event: "twilio_sms",
+        from_last4: "9999",
+        outcome: "unknown",
+        parentId: null,
+      },
+      { time: expect.any(String), level: "warn", event: "twilio_sms_rejected", status: 403 },
+    ]);
+    const logged = JSON.stringify(lines);
+    expect(logged).not.toMatch(/Warfarin|dizzy|Who is this/);
+    expect(logged).not.toContain(phone);
+    expect(logged).not.toContain(phone.slice(-7));
   });
 });

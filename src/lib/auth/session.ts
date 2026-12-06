@@ -12,6 +12,7 @@ import {
   users,
 } from "@/db/schema";
 import { getDb, type DbOrTx } from "@/lib/db";
+import { setErrorUser } from "@/lib/observability";
 import { keyedHash, safeEqual } from "./crypto";
 import { HttpError } from "./http";
 import { safeNextPath } from "./next-path";
@@ -150,6 +151,8 @@ async function loadSession(id: string, now: Date): Promise<Session | null> {
   if (row.kind === "user") {
     if (!row.user) return null;
     session = { kind: "user", user: row.user };
+    // Step 20: an error report says which account, by internal id only.
+    setErrorUser(row.user.id);
   } else {
     const { member, parent, door, doorHash } = row;
     if (!member || !parent || !door || !doorHash) return null;

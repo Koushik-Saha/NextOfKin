@@ -1,7 +1,8 @@
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
-export default function config(phase: string): NextConfig {
+function config(phase: string): NextConfig {
   return {
     // CLAUDE.md is this repo's only agent guide; stop `next dev` from generating AGENTS.md.
     agentRules: false,
@@ -16,3 +17,18 @@ export default function config(phase: string): NextConfig {
     },
   };
 }
+
+// Step 20: source maps go to Sentry from a build only when SENTRY_AUTH_TOKEN is set (with
+// SENTRY_ORG and SENTRY_PROJECT); then the browser's copies are deleted from the build. Sentry's
+// own build telemetry is off.
+const uploadMaps = Boolean(process.env.SENTRY_AUTH_TOKEN);
+
+export default withSentryConfig(config, {
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  telemetry: false,
+  silent: !uploadMaps,
+  sourcemaps: uploadMaps ? { deleteSourcemapsAfterUpload: true } : { disable: true },
+  release: { create: uploadMaps, finalize: uploadMaps },
+});

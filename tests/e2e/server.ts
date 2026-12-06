@@ -4,12 +4,25 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { startScratchDb } from "../support/scratch-db";
-import { CRON_SECRET, DB_FILE, OUTBOX, PORT, SMS_OUTBOX } from "./env";
+import {
+  CRON_SECRET,
+  DB_FILE,
+  OUTBOX,
+  OUTSIDE_PORT,
+  PORT,
+  SENTRY_INBOX,
+  SMS_OUTBOX,
+  UMAMI_INBOX,
+} from "./env";
+import { startOutside } from "./outside";
 
 // Starts `next dev` on a throwaway database with emails going to a folder. Every value is set
 // explicitly, because values in the environment win over .env: nothing real can be reached.
 async function main() {
-  for (const folder of [OUTBOX, SMS_OUTBOX]) rmSync(folder, { recursive: true, force: true });
+  for (const folder of [OUTBOX, SMS_OUTBOX, SENTRY_INBOX, UMAMI_INBOX])
+    rmSync(folder, { recursive: true, force: true });
+  const outside = startOutside();
+  const sentryDsn = `http://e2e@127.0.0.1:${OUTSIDE_PORT}/1`;
   const db = await startScratchDb();
   writeFileSync(DB_FILE, db.url);
   const files = mkdtempSync(path.join(tmpdir(), "nok-e2e-files-"));
@@ -34,6 +47,12 @@ async function main() {
       AWS_SECRET_ACCESS_KEY: "",
       // Lets a saved page start with no connection (see next.config.ts).
       NOK_E2E_OFFLINE: "1",
+      // Step 20: Sentry and Umami are the local stand-ins in outside.ts.
+      SENTRY_DSN: sentryDsn,
+      NEXT_PUBLIC_SENTRY_DSN: sentryDsn,
+      SENTRY_AUTH_TOKEN: "",
+      UMAMI_SCRIPT_URL: `http://127.0.0.1:${OUTSIDE_PORT}/umami/script.js`,
+      UMAMI_WEBSITE_ID: "e2e-site",
     },
   });
   let stopping = false;
@@ -41,6 +60,7 @@ async function main() {
     if (stopping) return;
     stopping = true;
     next.kill("SIGTERM");
+    outside.close();
     await db.stop();
     rmSync(DB_FILE, { force: true });
     rmSync(files, { recursive: true, force: true });

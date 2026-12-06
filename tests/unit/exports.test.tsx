@@ -14,6 +14,7 @@ import type { EmergencyCard } from "@/server/emergency-card";
 import { fileSlug, withoutHashes } from "@/server/exports";
 import { jar } from "../support/cookie-jar";
 import { positions, readPdf } from "../support/pdf-text";
+import { recordUmami } from "../support/umami";
 
 vi.mock("next/headers", () => ({ cookies: async () => jar }));
 
@@ -286,6 +287,19 @@ async function exportsLogged(parentId: string, action: string) {
 }
 
 describe("GET /parents/:id/export.pdf", () => {
+  it("counts each export as export_downloaded, and nothing about it", async () => {
+    const f = await family();
+    const umami = recordUmami();
+    try {
+      expect((await get(pdfRoute, f.id)).status).toBe(200);
+      expect((await get(jsonRoute, f.id)).status).toBe(200);
+      expect(umami.names()).toEqual(["export_downloaded", "export_downloaded"]);
+      expect(JSON.stringify(umami.payloads)).not.toMatch(/Margaret|Ellis|data/);
+    } finally {
+      umami.stop();
+    }
+  });
+
   it("prints the card for any member, Viewers included, and logs it", async () => {
     const f = await family();
     await db

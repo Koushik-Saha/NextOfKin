@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, gt, isNull, max } from "drizzle-orm";
 import { auditLog, parents, shareLinks, users } from "@/db/schema";
+import { track } from "@/lib/analytics";
 import { writeAudit } from "@/lib/audit";
 import type { CurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
@@ -40,7 +41,7 @@ export async function createShareLink(
 ) {
   const token = randomBytes(32).toString("base64url");
   const db = getDb();
-  return db.transaction(async (tx) => {
+  const made = await db.transaction(async (tx) => {
     const [link] = await tx
       .insert(shareLinks)
       .values({
@@ -63,6 +64,8 @@ export async function createShareLink(
       expiresAt: link.expiresAt,
     };
   });
+  track("card_shared");
+  return made;
 }
 
 /** GET /parents/:id/share-links: the links that still work, who made them, and when last opened. */

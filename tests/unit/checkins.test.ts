@@ -260,11 +260,23 @@ describe("the sweep (acceptance): 9:00 AM on the senior's clock", () => {
     const wrong = await sweepRoute(req("POST", undefined, { "x-cron-secret": "nope" }));
     expect(wrong.status).toBe(401);
     expect(textsTo("+12135550166")).toHaveLength(0);
+    const out = vi.spyOn(console, "log").mockImplementation(() => {});
     const ran = await sweepRoute(
       req("POST", undefined, { "x-cron-secret": process.env.CRON_SECRET! }),
     );
     expect(ran.status).toBe(200);
     const counts = await ran.json();
+    // Step 20: one log line per run, with the same counts and how long it took. Nothing else.
+    expect(out.mock.calls.map(([line]) => JSON.parse(line as string))).toEqual([
+      {
+        time: expect.any(String),
+        level: "info",
+        event: "checkin_sweep",
+        ...counts,
+        ms: expect.any(Number),
+      },
+    ]);
+    out.mockRestore();
     expect(counts.created).toBeGreaterThanOrEqual(1);
     expect(counts.prompted).toBeGreaterThanOrEqual(1);
     expect(counts.escalated).toBe(0);

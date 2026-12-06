@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { track } from "@/lib/analytics";
 import { writeAudit } from "@/lib/audit";
 import {
   alerts,
@@ -428,7 +429,10 @@ export async function resolveAlert(
     );
     return "ok" as const;
   });
-  if (result === "ok") await deliverQueued(now, checkinId);
+  if (result === "ok") {
+    track("alert_resolved");
+    await deliverQueued(now, checkinId);
+  }
   return result;
 }
 

@@ -40,6 +40,10 @@ import { jar } from "../support/cookie-jar";
 
 vi.mock("next/headers", () => ({ cookies: async () => jar }));
 vi.mock("next/navigation", () => ({
+  // Next's redirect and notFound errors pass through the route wrapper untouched.
+  unstable_rethrow: (error: unknown) => {
+    if (error instanceof Error && /^(REDIRECT|NOT_FOUND)/.test(error.message)) throw error;
+  },
   redirect: (url: string) => {
     throw new Error(`REDIRECT ${url}`);
   },
@@ -115,10 +119,30 @@ describe("magic-link tokens", () => {
     const email = freshEmail();
     const first = await consumeMagicLinkToken(db, await createMagicLinkToken(db, email, NOW), NOW);
     const second = await consumeMagicLinkToken(db, await createMagicLinkToken(db, email, NOW), NOW);
-    expect(second).toEqual(first);
+    expect(first?.isNew).toBe(true);
+    expect(second).toEqual({ userId: first!.userId, isNew: false });
     expect(await db.select().from(users).where(eq(users.email, email))).toHaveLength(1);
     const rows = await db.select().from(magicLinkTokens).where(eq(magicLinkTokens.email, email));
     expect(rows.every((row) => row.userId === first!.userId)).toBe(true);
+  });
+
+  it("count a sign-up once: the first sign-in of a new account, not the ones after", async () => {
+    vi.stubEnv("UMAMI_SCRIPT_URL", "https://stats.example/script.js");
+    vi.stubEnv("UMAMI_WEBSITE_ID", "site-1");
+    const sentTo = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null));
+    try {
+      const email = freshEmail();
+      await signIn(email);
+      await signIn(email);
+      const events = sentTo.mock.calls.map(
+        ([, init]) => JSON.parse(init!.body as string).payload as Record<string, unknown>,
+      );
+      expect(events).toEqual([expect.objectContaining({ name: "signup_completed" })]);
+      expect(JSON.stringify(events)).not.toContain(email);
+    } finally {
+      vi.unstubAllEnvs();
+      sentTo.mockRestore();
+    }
   });
 
   it("are not used up if the session cannot be created", async () => {
@@ -552,8 +576,10 @@ describe("membership guard", () => {
     expect((await adminProbe(parent.id)).status).toBe(403);
   });
 
-  it("does not turn real failures into 401 or 403", async () => {
-    await expect(guarded(async () => Promise.reject(new Error("boom")))()).rejects.toThrow("boom");
+  it("does not turn real failures into 401 or 403: they are a 500 that says nothing", async () => {
+    const response = await guarded(async () => Promise.reject(new Error("boom")))();
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "server" });
   });
 
   it("pages: signed out goes to sign-in and comes back; not allowed looks missing", async () => {

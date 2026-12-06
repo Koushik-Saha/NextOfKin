@@ -1,3 +1,4 @@
+import { track } from "@/lib/analytics";
 import { requireSecret } from "@/lib/auth/crypto";
 import {
   consumeMagicLinkToken,
@@ -52,11 +53,13 @@ export async function requestMagicLink(
 /** Signs in with a token. False if it is unknown, expired or already used. */
 export async function signInWithToken(token: string, now = new Date()): Promise<boolean> {
   // One transaction: if the session cannot be created, the link is not used up.
-  const sessionId = await getDb().transaction(async (tx) => {
+  const session = await getDb().transaction(async (tx) => {
     const used = await consumeMagicLinkToken(tx, token, now);
-    return used ? createSession(tx, used.userId, now) : null;
+    return used ? { id: await createSession(tx, used.userId, now), isNew: used.isNew } : null;
   });
-  if (!sessionId) return false;
-  await setSessionCookie(sessionId);
+  if (!session) return false;
+  await setSessionCookie(session.id);
+  // Step 20: the account was made by this link, so this is a sign-up.
+  if (session.isNew) track("signup_completed");
   return true;
 }

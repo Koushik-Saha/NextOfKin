@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { checkins, parents } from "@/db/schema";
+import { track } from "@/lib/analytics";
 import { getDb, type DbOrTx } from "@/lib/db";
 import { sendAllClear } from "./all-clear";
 import { scheduleFor, scheduleZone } from "./checkins";
@@ -86,6 +87,8 @@ export async function respondToCheckin(
     };
   });
   if (!result.ok) return result;
+  // Counted once a day: a second tap or text changes nothing and is not a second answer.
+  if (result.first) track("checkin_responded", { method });
   const { allClear, ...answer } = result;
   if (allClear) await sendAllClear(allClear);
   return answer;

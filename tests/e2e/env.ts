@@ -8,3 +8,10 @@ export const SMS_OUTBOX = path.join(tmpdir(), "nextofkin-e2e-sms");
 export const DB_FILE = path.join(tmpdir(), "nextofkin-e2e-database");
 /** The throwaway server's job secret, so a test can run the check-in sweep the way the cron does. */
 export const CRON_SECRET = "e2e-only-cron-secret-0123456789abcdefghijklmnop";
+/**
+ * Step 20: stand-ins for Sentry and Umami on this port (tests/e2e/outside.ts). What they receive
+ * is written to these folders, one file per request, so a test can read exactly what left the app.
+ */
+export const OUTSIDE_PORT = 3101;
+export const SENTRY_INBOX = path.join(tmpdir(), "nextofkin-e2e-sentry");
+export const UMAMI_INBOX = path.join(tmpdir(), "nextofkin-e2e-umami");

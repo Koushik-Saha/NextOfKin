@@ -16,6 +16,7 @@ import { acknowledgeAlert } from "@/server/escalation";
 import { runCheckinSweep } from "@/server/jobs/checkin-sweep";
 import { getParent } from "@/server/parents";
 import { jar } from "../support/cookie-jar";
+import { recordUmami } from "../support/umami";
 
 type Sent = { channel: "push" | "sms" | "email"; to: string; text: string };
 const { sent, sendSms, sendEmail, sendPush } = vi.hoisted(() => {
@@ -293,6 +294,22 @@ describe("acknowledging", () => {
 });
 
 describe("resolving", () => {
+  it("counts a resolution as alert_resolved once, with nothing about it", async () => {
+    const f = await family();
+    await runCheckinSweep(ELEVEN);
+    const umami = recordUmami();
+    try {
+      const params = { id: f.id, checkinId: f.checkinId };
+      const body = { resolution: "reached_by_phone", note: "She was in the garden." };
+      expect((await call(resolveRoute, params, body)).status).toBe(204);
+      expect((await call(resolveRoute, params, body)).status).toBe(409);
+      expect(umami.names()).toEqual(["alert_resolved"]);
+      expect(JSON.stringify(umami.payloads)).not.toMatch(/garden|reached/);
+    } finally {
+      umami.stop();
+    }
+  });
+
   it("needs what happened; the note is kept and logged; everyone alerted hears it the same way", async () => {
     const f = await family();
     await runCheckinSweep(ELEVEN);

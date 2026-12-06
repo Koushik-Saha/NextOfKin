@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { guarded } from "@/lib/auth/http";
 import { requireMembership } from "@/lib/auth/session";
+import { errorKind, log } from "@/lib/log";
 import { emailJsonExport, exportIsLarge, exportJson } from "@/server/exports";
 
 /**
@@ -14,8 +15,9 @@ export const GET = guarded(
     const { user } = await requireMembership(id, "admin");
     if (await exportIsLarge(id)) {
       after(() =>
+        // The error's kind only: a mail or storage error can hold the address or a signed link.
         emailJsonExport(id, user).catch((error: unknown) =>
-          console.error("Emailed export failed", error),
+          log.error("export_email_failed", { parentId: id, error: errorKind(error) }),
         ),
       );
       return Response.json(

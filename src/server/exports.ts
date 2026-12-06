@@ -20,6 +20,7 @@ import {
   shareLinks,
   users,
 } from "@/db/schema";
+import { track } from "@/lib/analytics";
 import { writeAudit } from "@/lib/audit";
 import type { CurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
@@ -68,6 +69,7 @@ export async function exportCardPdf(parentId: string, actor: CurrentUser, now = 
   // A photo the renderer can't read is simply left off: the card still prints (tested).
   const pdf = await renderCardPdf(card, { timeZone, photo });
   await writeAudit(getDb(), { parentId, actorUserId: actor.id, action: "export.pdf" });
+  track("export_downloaded");
   return { pdf, fileName: `${fileSlug(card.profile.fullName)}-emergency-card.pdf` };
 }
 
@@ -287,6 +289,7 @@ export async function exportJson(
   ]);
 
   await writeAudit(db, { parentId, actorUserId: actor.id, action: "export.json" });
+  track("export_downloaded");
   const linksExpireAt = new Date(now.getTime() + linkSeconds * 1000);
   return {
     fileName: `${fileSlug(parent.fullName)}-nextofkin-export.json`,

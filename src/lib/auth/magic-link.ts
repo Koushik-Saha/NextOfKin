@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { magicLinkTokens, users } from "@/db/schema";
 import type { DbOrTx } from "@/lib/db";
 import { keyedHash } from "./crypto";
@@ -34,7 +34,7 @@ export async function consumeMagicLinkToken(
   db: DbOrTx,
   token: string,
   now = new Date(),
-): Promise<{ userId: string } | null> {
+): Promise<{ userId: string; isNew: boolean } | null> {
   const [used] = await db
     .update(magicLinkTokens)
     .set({ usedAt: now })
@@ -52,7 +52,8 @@ export async function consumeMagicLinkToken(
     .insert(users)
     .values({ email: used.email })
     .onConflictDoUpdate({ target: users.email, set: { email: used.email } })
-    .returning({ id: users.id });
+    // xmax is 0 only on a row this statement inserted: the account is new.
+    .returning({ id: users.id, isNew: sql<boolean>`(xmax = 0)` });
   await db.update(magicLinkTokens).set({ userId: user.id }).where(eq(magicLinkTokens.id, used.id));
-  return { userId: user.id };
+  return { userId: user.id, isNew: user.isNew };
 }
