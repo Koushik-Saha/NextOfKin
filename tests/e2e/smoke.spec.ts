@@ -1,8 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-test("landing placeholder renders", async ({ page }) => {
+test("landing renders", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "NextOfKin" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Everything about Mom or Dad — in 60 seconds." }),
+  ).toBeVisible();
+  await expect(page.getByText("NextOfKin", { exact: true })).toBeVisible();
 });
 
 test("health check responds ok", async ({ request }) => {
