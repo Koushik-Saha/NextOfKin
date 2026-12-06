@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, FileText, Pill, Shield, Users, WifiOff } from "lucide-react";
+import { CalendarClock, FileText, Pill, Settings, Shield, Users, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { send } from "@/components/forms/api";
 import { stepUrl } from "@/components/forms/WizardFrame";
@@ -193,6 +193,12 @@ export function ParentPanel({ initial, isAdmin }: { initial: ParentView; isAdmin
           sub={checkinTime ? `Every day at ${checkinTime}` : "Not set up yet"}
           icon={<CalendarClock />}
           href={`${base}/checkin`}
+        />
+        <ListRow
+          title="Settings & your data"
+          sub="Export, share-link activity, delete"
+          icon={<Settings />}
+          href={`${base}/settings`}
         />
       </div>
 

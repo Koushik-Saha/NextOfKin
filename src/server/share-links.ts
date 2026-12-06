@@ -171,3 +171,13 @@ export async function openShareLink(token: string, now = new Date()) {
   if (!card) return null;
   return { card, expiresAt: link.expiresAt, timeZone: await parentZone(link.parentId) };
 }
+
+/** S14 share-link activity (Admins): the latest opens of the card through any link, newest first. */
+export async function shareLinkActivity(parentId: string, limit = 20) {
+  return getDb()
+    .select({ id: auditLog.id, at: auditLog.createdAt })
+    .from(auditLog)
+    .where(and(eq(auditLog.parentId, parentId), eq(auditLog.action, "share_view")))
+    .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+    .limit(limit);
+}

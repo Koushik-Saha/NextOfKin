@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, count, eq, inArray, or } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   alerts,
@@ -22,7 +23,9 @@ import {
 import { writeAudit } from "@/lib/audit";
 import type { CurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { createDownloadUrl, DOWNLOAD_SECONDS, readObject } from "@/lib/storage";
+import { exportReadyEmail } from "@/lib/email/export-ready-email";
+import { sendEmail } from "@/lib/email";
+import { createDownloadUrl, DOWNLOAD_SECONDS, readObject, writeObject } from "@/lib/storage";
 import { renderCardPdf, type CardPhoto } from "./card-pdf";
 import { getEmergencyCard } from "./emergency-card";
 import { parentZone } from "./share-links";
@@ -87,8 +90,16 @@ const byCreated = (table: { createdAt: AnyPgColumn; id: AnyPgColumn }) => [
   asc(table.id),
 ];
 
+const describeSeconds = (seconds: number) =>
+  seconds % 3600 === 0 ? `${seconds / 3600} hours` : `${seconds / 60} minutes`;
+
 /** GET /parents/:id/export.json, for Admins: the whole record, in one file. */
-export async function exportJson(parentId: string, actor: CurrentUser, now = new Date()) {
+export async function exportJson(
+  parentId: string,
+  actor: CurrentUser,
+  now = new Date(),
+  { linkSeconds = DOWNLOAD_SECONDS }: { linkSeconds?: number } = {},
+) {
   const db = getDb();
   const [parent] = await db.select().from(parents).where(eq(parents.id, parentId));
   if (!parent || parent.deletedAt) return null;
@@ -270,20 +281,20 @@ export async function exportJson(parentId: string, actor: CurrentUser, now = new
     Promise.all(
       documentRows.map(async ({ storageKey, ...doc }) => ({
         ...doc,
-        downloadUrl: await createDownloadUrl(storageKey),
+        downloadUrl: await createDownloadUrl(storageKey, { seconds: linkSeconds }),
       })),
     ),
   ]);
 
   await writeAudit(db, { parentId, actorUserId: actor.id, action: "export.json" });
-  const linksExpireAt = new Date(now.getTime() + DOWNLOAD_SECONDS * 1000);
+  const linksExpireAt = new Date(now.getTime() + linkSeconds * 1000);
   return {
     fileName: `${fileSlug(parent.fullName)}-nextofkin-export.json`,
     data: withoutHashes({
       exportedAt: now,
       exportedByUserId: actor.id,
       notes: {
-        documents: `Each document's downloadUrl stops working at ${linksExpireAt.toISOString()} (${DOWNLOAD_SECONDS / 60} minutes after this export). Export again for new links.`,
+        documents: `Each document's downloadUrl stops working at ${linksExpireAt.toISOString()} (${describeSeconds(linkSeconds)} after this export). Export again for new links.`,
         shareLinks:
           "Only when each link was made, expires and was revoked. The links themselves are never stored.",
       },
@@ -305,4 +316,43 @@ export async function exportJson(parentId: string, actor: CurrentUser, now = new
       auditLog: auditRows,
     }),
   };
+}
+
+/**
+ * S14's "We'll email it if it takes a while": past this many documents the export is made after
+ * the answer, and emailed as a signed link. Never as an attachment: medical data stays out of mail.
+ */
+export const LARGE_EXPORT_DOCUMENTS = 50;
+export const EMAILED_LINK_SECONDS = 24 * 3600;
+
+export async function exportIsLarge(parentId: string) {
+  const [row] = await getDb()
+    .select({ n: count() })
+    .from(documents)
+    .where(eq(documents.parentId, parentId));
+  return row.n > LARGE_EXPORT_DOCUMENTS;
+}
+
+/** Makes the export, keeps it under the parent's own folder, and emails a 24-hour link to it. */
+export async function emailJsonExport(parentId: string, actor: CurrentUser, now = new Date()) {
+  const made = await exportJson(parentId, actor, now, { linkSeconds: EMAILED_LINK_SECONDS });
+  if (!made) return false;
+  const key = `parents/${parentId}/exports/${randomUUID()}`;
+  await writeObject(key, Buffer.from(JSON.stringify(made.data, null, 2)), "application/json");
+  const link = await createDownloadUrl(key, {
+    seconds: EMAILED_LINK_SECONDS,
+    fileName: made.fileName,
+  });
+  const appUrl = process.env.APP_URL;
+  if (!appUrl) throw new Error("APP_URL is not set");
+  const parent = made.data as { parent: { fullName: string } };
+  await sendEmail(
+    exportReadyEmail({
+      to: actor.email,
+      name: parent.parent.fullName,
+      link: new URL(link, appUrl).toString(),
+      expiresAt: new Date(now.getTime() + EMAILED_LINK_SECONDS * 1000),
+    }),
+  );
+  return true;
 }

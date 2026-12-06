@@ -2,6 +2,8 @@ import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   DeleteObjectCommand,
+  DeleteObjectsCommand,
+  ListObjectsV2Command,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
@@ -39,8 +41,9 @@ function checkKey(key: string): string {
 const localSignature = (method: string, key: string, expires: number) =>
   keyedHash("SESSION_SECRET", "local-storage", `${method}:${key}:${expires}`);
 
-function localUrl(method: "PUT" | "GET", key: string): string {
-  const expires = Date.now() + (method === "PUT" ? UPLOAD_SECONDS : DOWNLOAD_SECONDS) * 1000;
+function localUrl(method: "PUT" | "GET", key: string, seconds?: number): string {
+  const expires =
+    Date.now() + (seconds ?? (method === "PUT" ? UPLOAD_SECONDS : DOWNLOAD_SECONDS)) * 1000;
   return `/api/dev/storage/${key}?expires=${expires}&sig=${localSignature(method, key, expires)}`;
 }
 
@@ -62,13 +65,33 @@ export async function createUploadUrl(
   return { url: await getSignedUrl(client, command, { expiresIn: UPLOAD_SECONDS }), headers };
 }
 
-export async function createDownloadUrl(key: string): Promise<string> {
+/**
+ * A signed read link: 15 minutes unless told otherwise (an emailed export lasts longer). With a
+ * file name, the browser saves the file under that name instead of opening it.
+ */
+export async function createDownloadUrl(
+  key: string,
+  { seconds = DOWNLOAD_SECONDS, fileName }: { seconds?: number; fileName?: string } = {},
+): Promise<string> {
   checkKey(key);
-  if (localDir()) return localUrl("GET", key);
+  if (localDir()) return localUrl("GET", key, seconds);
   const { client, bucket } = s3();
-  return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), {
-    expiresIn: DOWNLOAD_SECONDS,
+  const command = new GetObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    ResponseContentDisposition: fileName ? `attachment; filename="${fileName}"` : undefined,
   });
+  return getSignedUrl(client, command, { expiresIn: seconds });
+}
+
+/** A file the server makes itself (an export too big to wait for). Never one from a browser. */
+export async function writeObject(key: string, body: Uint8Array, contentType: string) {
+  checkKey(key);
+  if (localDir()) return localStorage.write(key, body, contentType);
+  const { client, bucket } = s3();
+  await client.send(
+    new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
+  );
 }
 
 /** Whether the upload really happened, so a document is only linked once its file exists. */
@@ -160,6 +183,30 @@ export async function deleteObject(key: string): Promise<void> {
   }
   const { client, bucket } = s3();
   await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+}
+
+/**
+ * Removes every file under a folder ("parents/<id>/"), for the purge: uploads that never became a
+ * document and emailed exports are there too. Running it again finds nothing and does nothing.
+ */
+export async function deletePrefix(prefix: string): Promise<void> {
+  if (!/^[a-z0-9-]+(\/[a-z0-9-]+)*\/$/.test(prefix)) throw new Error("Invalid storage prefix");
+  const dir = localDir();
+  if (dir) {
+    await rm(path.join(dir, prefix), { recursive: true, force: true });
+    return;
+  }
+  const { client, bucket } = s3();
+  let token: string | undefined;
+  do {
+    const page = await client.send(
+      new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }),
+    );
+    const keys = (page.Contents ?? []).flatMap((item) => (item.Key ? [{ Key: item.Key }] : []));
+    if (keys.length)
+      await client.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys } }));
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
 }
 
 /** The local stand-in for S3's signed URLs. Used only by the development-only storage route. */

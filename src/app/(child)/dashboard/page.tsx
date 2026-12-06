@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ParentPanel } from "@/components/dashboard/ParentPanel";
 import { PushOptIn } from "@/components/dashboard/PushOptIn";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -20,24 +21,35 @@ export default async function DashboardPage() {
   const pushKey = vapidPublicKey();
 
   return (
-    <main className="mx-auto flex max-w-[390px] flex-col gap-8 px-4 py-6">
-      <h1 className="type-h1">NextOfKin</h1>
-      {/* Only Admins are sent miss alerts (decision 3), so only they are asked about push. */}
-      {pushKey && parents.some((p) => p.isAdmin) && <PushOptIn publicKey={pushKey} />}
-      {parents.length === 0 ? (
-        <EmptyState
-          sentence="Start with the one person your family looks after."
-          actionLabel="Add your parent"
-          href="/dashboard/parents/new/1"
-        />
-      ) : (
-        <>
-          {parents.map(({ parent, isAdmin }) =>
-            parent ? <ParentPanel key={parent.id} initial={parent} isAdmin={isAdmin} /> : null,
-          )}
-          <Btn variant="secondary" label="Add another parent" href="/dashboard/parents/new/1" />
-        </>
-      )}
-    </main>
+    <>
+      <main className="mx-auto flex max-w-[390px] flex-col gap-8 px-4 py-6">
+        <h1 className="type-h1">NextOfKin</h1>
+        {/* Only Admins are sent miss alerts (decision 3), so only they are asked about push. */}
+        {pushKey && parents.some((p) => p.isAdmin) && <PushOptIn publicKey={pushKey} />}
+        {parents.length === 0 ? (
+          <EmptyState
+            sentence="Start with the one person your family looks after."
+            actionLabel="Add your parent"
+            href="/dashboard/parents/new/1"
+          />
+        ) : (
+          <>
+            {parents.map(({ parent, isAdmin }) =>
+              parent ? <ParentPanel key={parent.id} initial={parent} isAdmin={isAdmin} /> : null,
+            )}
+            <Btn variant="secondary" label="Add another parent" href="/dashboard/parents/new/1" />
+          </>
+        )}
+      </main>
+      {/* Outside main: an empty dashboard offers one thing to do (EmptyState). */}
+      <footer className="mx-auto flex max-w-[390px] justify-center px-4 pb-8">
+        <Link
+          href="/dashboard/settings"
+          className="type-body-sm min-h-(--target-child) content-center font-bold text-primary-dark underline"
+        >
+          Your account
+        </Link>
+      </footer>
+    </>
   );
 }
