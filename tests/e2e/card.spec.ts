@@ -135,9 +135,12 @@ test("the card shows all nine sections, in order, with the sample data", async (
   await expect(main.getByText("Primary doctor", { exact: false }).first()).toBeVisible();
 
   await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
-  // Step 15: Share is on the bar; Print / PDF lives inside the Share sheet.
+  // Share (Step 15) and Print (Step 16) are on the bar too.
   await expect(page.getByRole("button", { name: "Share" })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: /Print/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Print" })).toHaveAttribute(
+    "href",
+    `/api/v1/parents/${id}/export.pdf`,
+  );
   await expect(page.getByText(/Last updated \d+ days ago/)).toHaveCount(0);
 });
 
@@ -203,6 +206,8 @@ test("a Viewer sees the identical card, with no Edit button and no way to edit",
   );
   await expect(viewer.page.getByRole("link", { name: "Edit" })).toHaveCount(0);
   await expect(viewer.page.getByRole("link", { name: "Review the card" })).toHaveCount(0);
+  // Printing is reading: a Viewer may print the card.
+  await expect(viewer.page.getByRole("link", { name: "Print" })).toBeVisible();
   await viewer.page.goto(`${cardUrl(id)}/edit`);
   await expect(viewer.page.getByText(/could not be found|404/i).first()).toBeVisible();
   await expect(viewer.page.locator("form")).toHaveCount(0);
@@ -414,4 +419,40 @@ test("a failed save keeps the input, with its reason", async ({ page }) => {
   await page.unroute(/\/conditions\/[0-9a-f-]{36}$/);
   await conditions.getByRole("button", { name: "Save Conditions" }).click();
   await expect(conditions.getByText("Saved ✓")).toBeVisible();
+});
+
+test("Print opens the card as a PDF for any member; the JSON export is for Admins", async ({
+  page,
+  browser,
+}) => {
+  const adminId = await signIn(page);
+  const { id, circleId } = await sampleFamily(adminId);
+  await page.goto(cardUrl(id));
+  await drawn(page);
+  const href = (await page.getByRole("link", { name: "Print" }).getAttribute("href"))!;
+  const pdf = await page.request.get(href);
+  expect(pdf.status()).toBe(200);
+  expect(pdf.headers()["content-type"]).toBe("application/pdf");
+  expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
+
+  const exported = await page.request.get(`/api/v1/parents/${id}/export.json`);
+  expect(exported.status()).toBe(200);
+  expect(exported.headers()["content-disposition"]).toMatch(/^attachment; filename=".+\.json"$/);
+  const text = await exported.text();
+  expect(text).not.toMatch(/hash"\s*:/i);
+  const data = JSON.parse(text);
+  expect(data.parent.fullName).toBe("Margaret Ellis");
+  // The stopped medication is in the export, though not on the card.
+  expect(data.medications.map((m: { name: string }) => m.name).sort()).toEqual([
+    "Metformin",
+    "Old pill",
+  ]);
+
+  const viewer = await addViewer(browser, circleId);
+  await viewer.page.goto(cardUrl(id));
+  await drawn(viewer.page);
+  await viewer.page.getByRole("link", { name: "Print" }).waitFor();
+  expect((await viewer.page.request.get(href)).status()).toBe(200);
+  expect((await viewer.page.request.get(`/api/v1/parents/${id}/export.json`)).status()).toBe(403);
+  await viewer.context.close();
 });

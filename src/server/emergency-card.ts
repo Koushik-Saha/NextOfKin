@@ -153,7 +153,7 @@ export async function getEmergencyCard(parentId: string, now = new Date()) {
       dnrStatus: parent.dnrStatus,
       proxyName: parent.proxyName,
       proxyPhone: parent.proxyPhone,
-      documentId: directive[0]?.id ?? null,
+      documentId: (directive[0]?.id ?? null) as string | null,
     },
     meta: {
       lastUpdatedAt,

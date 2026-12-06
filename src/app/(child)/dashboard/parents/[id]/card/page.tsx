@@ -1,4 +1,4 @@
-import { Pencil } from "lucide-react";
+import { Pencil, Printer } from "lucide-react";
 import { notFound } from "next/navigation";
 import { CardHeader } from "@/components/emergency-card/CardHeader";
 import { CardShare } from "@/components/emergency-card/CardShare";
@@ -11,7 +11,8 @@ import { listShareLinks, parentZone } from "@/server/share-links";
 
 /**
  * S08. Server-drawn in one pass (no client fetch waterfall), for any member. Viewers see the same
- * card without Edit or Share. Share (Step 15) holds Copy link, QR, Print / PDF (Step 16) and Revoke.
+ * card without Edit or Share. Share (Step 15) holds Copy link, QR, Print / PDF and Revoke. Print
+ * (Step 16) is on the bar for everyone: any member may print the card.
  */
 export default async function EmergencyCardPage({
   params,
@@ -38,27 +39,33 @@ export default async function EmergencyCardPage({
   return (
     <div className="mx-auto max-w-[390px]">
       <CardHeader back="/dashboard" backLabel="Dashboard" title="Emergency card" />
-      {/* The bottom padding is the action bar's space, kept even when it has nothing in it. */}
+      {/* The bottom padding is the action bar's space. */}
       <main className="flex flex-col gap-4 px-4 pt-4 pb-28">
         <OfflineStrip syncedAt={new Date().toISOString()} />
         <EmergencyCardView card={card} isAdmin={isAdmin} editHref={editHref} />
       </main>
-      {isAdmin && (
-        <nav
-          aria-label="Card actions"
-          className="fixed inset-x-0 bottom-0 border-t border-border bg-card px-4 py-3"
-        >
-          <div className="mx-auto flex max-w-[358px] gap-3">
+      <nav
+        aria-label="Card actions"
+        className="fixed inset-x-0 bottom-0 border-t border-border bg-card px-4 py-3"
+      >
+        <div className="mx-auto flex max-w-[358px] gap-3">
+          {isAdmin && (
             <CardShare
               parentId={id}
               first={card.profile.fullName.trim().split(/\s+/)[0] ?? card.profile.fullName}
               timeZone={timeZone}
               links={links}
             />
-            <Btn variant="secondary" icon={<Pencil />} label="Edit" href={editHref} />
-          </div>
-        </nav>
-      )}
+          )}
+          <Btn
+            variant="secondary"
+            icon={<Printer />}
+            label="Print"
+            href={`/api/v1/parents/${id}/export.pdf`}
+          />
+          {isAdmin && <Btn variant="secondary" icon={<Pencil />} label="Edit" href={editHref} />}
+        </div>
+      </nav>
     </div>
   );
 }

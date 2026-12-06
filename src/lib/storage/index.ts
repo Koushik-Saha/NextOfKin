@@ -114,6 +114,40 @@ export async function objectInfo(
   }
 }
 
+/**
+ * The file's bytes, for the few things the server itself must draw (the photo on the printed
+ * card). Everything a person opens still goes through a signed URL. null when there is no file.
+ */
+export async function readObject(
+  key: string,
+): Promise<{ body: Uint8Array; contentType: string } | null> {
+  checkKey(key);
+  const dir = localDir();
+  if (dir) {
+    const file = path.join(dir, key);
+    try {
+      const [body, contentType] = await Promise.all([
+        readFile(file),
+        readFile(`${file}.type`, "utf8"),
+      ]);
+      return { body, contentType };
+    } catch {
+      return null;
+    }
+  }
+  const { client, bucket } = s3();
+  try {
+    const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    if (!object.Body) return null;
+    return {
+      body: await object.Body.transformToByteArray(),
+      contentType: object.ContentType ?? "",
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Removes the file for good. Removing one that is already gone is not an error. */
 export async function deleteObject(key: string): Promise<void> {
   checkKey(key);
