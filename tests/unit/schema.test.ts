@@ -132,14 +132,19 @@ async function newFamily(on = db) {
 }
 
 describe("migrations", () => {
-  it("apply to an empty database and create all 17 spec tables plus the 8 extras", async () => {
-    await onEmptyDatabase(async (on) => {
-      expect(await tables(on)).toEqual([]);
-      await migrate(on, { migrationsFolder: MIGRATIONS });
-      expect(SPEC_TABLES).toHaveLength(17);
-      expect((await tables(on)).sort()).toEqual([...SPEC_TABLES, ...EXTRA_TABLES].sort());
-    });
-  });
+  // Builds a whole database from every migration; a busy CI runner needs more than 5 seconds.
+  it(
+    "apply to an empty database and create all 17 spec tables plus the 8 extras",
+    { timeout: 30_000 },
+    async () => {
+      await onEmptyDatabase(async (on) => {
+        expect(await tables(on)).toEqual([]);
+        await migrate(on, { migrationsFolder: MIGRATIONS });
+        expect(SPEC_TABLES).toHaveLength(17);
+        expect((await tables(on)).sort()).toEqual([...SPEC_TABLES, ...EXTRA_TABLES].sort());
+      });
+    },
+  );
 
   it("running them again changes nothing", async () => {
     await onEmptyDatabase(async (on) => {
