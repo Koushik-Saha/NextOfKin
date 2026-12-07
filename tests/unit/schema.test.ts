@@ -41,6 +41,8 @@ const EXTRA_TABLES = [
   "phone_otps",
   // Step 11: who is told about a missed check-in, on which channel (S13).
   "notification_preferences",
+  // Step 24: each Twilio message id that acted, so a replayed OK does nothing.
+  "sms_inbound",
 ];
 
 type Rows = Record<string, string>[];
@@ -130,7 +132,7 @@ async function newFamily(on = db) {
 }
 
 describe("migrations", () => {
-  it("apply to an empty database and create all 17 spec tables plus the 7 extras", async () => {
+  it("apply to an empty database and create all 17 spec tables plus the 8 extras", async () => {
     await onEmptyDatabase(async (on) => {
       expect(await tables(on)).toEqual([]);
       await migrate(on, { migrationsFolder: MIGRATIONS });

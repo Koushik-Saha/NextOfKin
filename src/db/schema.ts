@@ -523,6 +523,24 @@ export const phoneOtps = pgTable(
   (t) => [index().on(t.updatedAt)],
 );
 
+/**
+ * Step 24: each text Twilio delivered that acted on a parent, by Twilio's own message id. Twilio's
+ * signature has no time in it, so the same signed OK could be posted again on a later day; a known
+ * id does nothing. The id alone, never the number or the text; gone with the parent.
+ */
+export const smsInbound = pgTable(
+  "sms_inbound",
+  {
+    id: id(),
+    messageSid: text("message_sid").notNull().unique(),
+    parentId: uuid("parent_id")
+      .notNull()
+      .references(() => parents.id, { onDelete: "cascade" }),
+    ...timestamps(),
+  },
+  (t) => [index().on(t.parentId)],
+);
+
 /** One row per counted request. Keys are keyed hashes, so no email or IP address is stored here. */
 export const rateLimitEvents = pgTable(
   "rate_limit_events",

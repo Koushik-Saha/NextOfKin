@@ -84,8 +84,13 @@ const tap = (localDate?: string) =>
     }),
   );
 /** A text arriving at the webhook, signed the way Twilio signs it, or not. */
-function text(from: string, body: string, signature: "valid" | "none" | "forged" = "valid") {
-  const params = { From: from, Body: body, To: "+12135550000", MessageSid: `SM${randomUUID()}` };
+function text(
+  from: string,
+  body: string,
+  signature: "valid" | "none" | "forged" = "valid",
+  sid = `SM${randomUUID()}`,
+) {
+  const params = { From: from, Body: body, To: "+12135550000", MessageSid: sid };
   const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded" };
   if (signature === "valid")
     headers["x-twilio-signature"] = twilio.getExpectedTwilioSignature(TOKEN, WEBHOOK, params);
@@ -217,6 +222,49 @@ describe("replying OK to the text", () => {
     expect(await replyOf(response)).toBe(REPLIES.thanks);
     expect((await today(id))[0]).toMatchObject({ status: "ok", method: "sms" });
     expect(sendAllClear).not.toHaveBeenCalled();
+  });
+
+  it("Step 24: a replayed OK (same Twilio message) never answers a later day, and says nothing", async () => {
+    const { id, phone } = await margaret();
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-04T18:00:00Z") });
+    try {
+      const sid = `SM${randomUUID()}`;
+      expect(await replyOf(await text(phone, "OK", "valid", sid))).toBe(REPLIES.thanks);
+      // The next day, before she answers, someone posts the same signed request again.
+      vi.setSystemTime(new Date("2026-12-05T18:00:00Z"));
+      await createTodaysCheckins(new Date("2026-12-05T18:00:00Z"));
+      const replayed = await text(phone, "OK", "valid", sid);
+      expect(replayed.status).toBe(200);
+      expect(await replayed.text()).toBe(`<?xml version="1.0" encoding="UTF-8"?><Response/>`);
+      const days = await today(id);
+      expect(days.find((day) => day.localDate === "2026-12-04")).toMatchObject({ status: "ok" });
+      expect(days.find((day) => day.localDate === "2026-12-05")?.status).not.toBe("ok");
+      // Her own new OK still works.
+      expect(await replyOf(await text(phone, "OK"))).toBe(REPLIES.thanks);
+      expect((await today(id)).find((day) => day.localDate === "2026-12-05")).toMatchObject({
+        status: "ok",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Step 24: a signed call with no message id is not a text: no reply, nothing changes", async () => {
+    const { id, phone } = await margaret();
+    const params = { From: phone, Body: "OK", To: "+12135550000" };
+    const response = await webhookRoute(
+      new Request(WEBHOOK, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          "x-twilio-signature": twilio.getExpectedTwilioSignature(TOKEN, WEBHOOK, params),
+        },
+        body: new URLSearchParams(params),
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(`<?xml version="1.0" encoding="UTF-8"?><Response/>`);
+    expect(await today(id)).toEqual([]);
   });
 
   it("the first answer wins across channels, either way round", async () => {

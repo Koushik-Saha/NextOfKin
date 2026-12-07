@@ -82,6 +82,12 @@ describe("S02 privacy", () => {
     expect(words).toContain(`Share links stop working after ${SHARE_DAYS} days`);
     expect(words).toContain(`after ${DOWNLOAD_SECONDS / 60} minutes`);
     expect(words).toContain(`or ${EMAILED_LINK_SECONDS / 3600} hours for an export we email you`);
+    // Step 24: the alert history keeps who was told (Step 13), so an account's name is not erased
+    // at once, and the page says so. Sentry and Umami are named.
+    expect(words).not.toContain("your name, email and phone number are erased");
+    expect(words).toContain("Your name stays only in your parent’s alert history");
+    expect(words).toContain("Error reports go to Sentry");
+    expect(words).toContain("It never runs on your parent’s pages or on a shared card.");
   });
 
   it("is short and plain: no sentence over 40 words, no legalese", () => {

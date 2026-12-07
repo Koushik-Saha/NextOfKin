@@ -154,6 +154,8 @@ async function fill(id: string, circleId: string, userId: string) {
     requestedByMembershipId: senior.id,
     targetMembershipId: admin.id,
   });
+  // Step 24: a text that checked her in is remembered by Twilio's message id.
+  await db.insert(s.smsInbound).values({ parentId: id, messageSid: `SM${randomUUID()}` });
   const [checkin] = await db
     .insert(s.checkins)
     .values({
@@ -315,6 +317,7 @@ describe("the purge", () => {
         "share_links",
         "checkins",
         "circles",
+        "sms_inbound",
       ]),
     );
     for (const file of [goneFiles.key, goneFiles.orphan, export_])

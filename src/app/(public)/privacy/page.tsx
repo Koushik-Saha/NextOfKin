@@ -50,8 +50,9 @@ export default function PrivacyPage() {
           <p>
             Your parent’s phone number, if you add it for check-in texts. For each person in the
             family circle: a name, an email address, and a phone number only if they add one for
-            alerts. A log of changes to the card and of every time a share link was opened. Nothing
-            else.
+            alerts. The phones you turn alerts on for, and a record of who was told about each
+            missed check-in. A log of what happens to the card (changes, exports, alerts) and of
+            every time a share link was opened. Nothing else.
           </p>
         </Pledge>
 
@@ -86,18 +87,31 @@ export default function PrivacyPage() {
           </p>
           <p>
             Twilio and Resend deliver our texts and emails; they see only the message they deliver.
-            We never sell data and show no advertising.
+            Error reports go to Sentry with names, health details, phone numbers, emails and
+            addresses removed.
+          </p>
+          <p>
+            Umami counts page visits and a few events, like a check-in, without cookies and without
+            saying whose. It never runs on your parent’s pages or on a shared card. We never sell
+            data and show no advertising.
           </p>
         </Pledge>
 
         <Pledge icon={<Download />} title="Your rights">
-          <p>Export everything at any time: the card as a PDF, or all of it as one file.</p>
+          <p>
+            Export everything at any time: the card as a PDF, or all of it as one file, with links
+            to download your documents.
+          </p>
           <p>
             Delete your parent’s profile and it disappears for everyone at once, and every share
             link stops working. 30 days later every record and file is hard-deleted — purged, not
             just hidden. Only a note that a profile was deleted on that date is kept.
           </p>
-          <p>Delete your account and your name, email and phone number are erased straight away.</p>
+          <p>
+            Delete your account and your email and phone number are erased straight away, and you
+            leave every family circle. Your name stays only in your parent’s alert history, until
+            that profile is deleted.
+          </p>
         </Pledge>
 
         <Btn hero label={CREATE_CARD} href={CREATE_CARD_HREF} />

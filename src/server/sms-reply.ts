@@ -1,6 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { writeAudit } from "@/lib/audit";
-import { circles, memberships, parents } from "@/db/schema";
+import { circles, memberships, parents, smsInbound } from "@/db/schema";
 import { getDb } from "@/lib/db";
 import { phoneSchema } from "@/lib/validation/phone";
 import { respondToCheckin } from "./checkin-respond";
@@ -14,6 +14,8 @@ export const REPLIES = {
   notSetUp: "Thank you. Your family hasn’t chosen a time for your daily check-in yet.",
   shared: "More than one person uses this phone. Please tap your own check-in link.",
   unknown: "This number isn’t set up for daily check-ins.",
+  /** A message id already acted on (a replay, or Twilio trying again): nothing happens, no reply. */
+  repeat: "",
 } as const;
 
 /** "OK", "ok!", "Okay thanks" → yes; "not ok", "k", "" → no. */
@@ -31,6 +33,7 @@ export type SmsOutcome = keyof typeof REPLIES;
 export async function handleSmsReply(
   from: string,
   body: string,
+  messageSid: string,
   now = new Date(),
 ): Promise<{ reply: string; outcome: SmsOutcome; parentId: string | null }> {
   const db = getDb();
@@ -67,6 +70,17 @@ export async function handleSmsReply(
   if (seniors.length > 1) return answer("shared");
 
   const { parentId } = seniors[0];
-  const checked = await respondToCheckin(parentId, "sms", now);
+  // Step 24: an OK acts once per Twilio message, so a replayed one can never answer a later day.
+  const [first] = await db
+    .insert(smsInbound)
+    .values({ messageSid, parentId })
+    .onConflictDoNothing()
+    .returning({ messageSid: smsInbound.messageSid });
+  if (!first) return answer("repeat", parentId);
+  // If recording it fails, forget the id too, so Twilio's retry of the same text still counts.
+  const checked = await respondToCheckin(parentId, "sms", now).catch(async (error: unknown) => {
+    await db.delete(smsInbound).where(eq(smsInbound.messageSid, messageSid));
+    throw error;
+  });
   return answer(checked.ok ? "thanks" : "notSetUp", parentId);
 }

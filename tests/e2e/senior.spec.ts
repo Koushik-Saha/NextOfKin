@@ -612,3 +612,64 @@ test("offline, the list stays and asking waits, with the reason in words", async
   await context.close();
   await otherContext.close();
 });
+
+/**
+ * Step 24: everything a senior can read on the page, including what is only heard (labels) or seen
+ * in the tab (the title), is free of the banned words. At 200% text, nothing runs off the side,
+ * no text is cut off, and the main button is still there to tap.
+ */
+async function expectSeniorAt200(page: Page) {
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  await expect(page.locator("html")).toHaveCSS("font-size", "32px");
+  const everything = await page.evaluate(() =>
+    [
+      document.title,
+      document.body.innerText,
+      ...[...document.querySelectorAll("[aria-label],[title],[alt],[placeholder]")].flatMap((e) =>
+        ["aria-label", "title", "alt", "placeholder"].map((name) => e.getAttribute(name) ?? ""),
+      ),
+    ].join("\n"),
+  );
+  expect(everything).not.toMatch(/dashboard|sync|token|profile|settings/i);
+  expect(everything).not.toMatch(/error|invalid|wrong|fail|incorrect|expired|denied/i);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const clipped = await page.locator("main *").evaluateAll((all) =>
+    all
+      .filter((e) => {
+        const own = [...e.childNodes].some(
+          (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+        );
+        return own && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1);
+      })
+      .filter((e) => getComputedStyle(e).overflow !== "visible")
+      .map((e) => e.textContent),
+  );
+  expect(clipped).toEqual([]);
+}
+
+test("Step 24: S16, S17 and the dead link at 200% text, with no banned word anywhere", async ({
+  page,
+  browser,
+}) => {
+  const home = await checkinFamily(page);
+  page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await page.goto(`/senior/t/${home.token}`);
+  await expect(page).toHaveURL("/senior/checkin");
+  await expectSeniorAt200(page);
+  // The one thing she came for is still there, whole, and big enough.
+  await okButton(page).scrollIntoViewIfNeeded();
+  await expect(okButton(page)).toBeInViewport({ ratio: 1 });
+  const box = (await okButton(page).boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(120);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+
+  await page.goto("/senior/who-can-see");
+  await expect(page).toHaveURL("/senior/who-can-see");
+  await expectSeniorAt200(page);
+  expect(await page.locator("main").innerText()).not.toMatch(/admin|viewer|revoke/i);
+
+  await page.context().clearCookies();
+  await page.goto(`/senior/t/${randomBytes(32).toString("base64url")}`);
+  await expect(page.getByRole("heading", { name: "This link isn’t active anymore" })).toBeVisible();
+  await expectSeniorAt200(page);
+});

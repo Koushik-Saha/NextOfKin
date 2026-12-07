@@ -170,3 +170,53 @@ describe("flow 1: escalation timing (9:00 AM, 2h grace, senior in New York, chil
     expect(m.mine().map((x) => x.at)).toEqual([PT("09:00").toISOString()]);
   });
 });
+
+describe("Step 24: escalation under load", () => {
+  it(
+    "50 parents miss in the same minute: three overlapping sweeps tell everyone once, per channel",
+    { timeout: 300_000 },
+    async () => {
+      const parents = [];
+      for (let i = 0; i < 50; i++) parents.push(await margaret());
+      await sweep(ET("05:00"));
+      await sweep(ET("09:00"));
+
+      // The escalation minute, with the cron doubled and a slow run still going: three at once.
+      const started = Date.now();
+      const runs = await Promise.all([sweep(ET("11:00")), sweep(ET("11:00")), sweep(ET("11:00"))]);
+      const ms = Date.now() - started;
+      expect(runs.reduce((n, run) => n + run.escalated, 0)).toBe(50);
+      // Done well inside the minute, so the next cron call never queues behind it.
+      expect(ms).toBeLessThan(30_000);
+
+      for (const m of parents) {
+        const [day] = await today(m.id);
+        expect(day).toMatchObject({ status: "missed", escalatedAt: ET("11:00") });
+        // One prompt, then the five alerts, once each, and each logged as sent.
+        const mine = m.mine().map((x) => `${x.channel}:${x.to}`);
+        expect(mine.filter((x) => x === `sms:${m.phone}`)).toHaveLength(1);
+        const cascade = mine.filter((x) => x !== `sms:${m.phone}`).sort();
+        expect(cascade).toEqual(
+          [
+            `push:${m.endpoint}`,
+            `sms:${m.sarah.user.phone}`,
+            `sms:${m.ana.phone}`,
+            `email:${m.sarah.user.email}`,
+            `email:${m.ana.email}`,
+          ].sort(),
+        );
+        const rows = await alertRows(day.id);
+        expect(rows).toHaveLength(5);
+        expect(rows.every((row) => row.status === "sent" && row.sentAt)).toBe(true);
+      }
+      // Across all 50 families: no address got the same kind of message twice.
+      const keys = sent.map((x) => `${x.channel}:${x.to}:${x.text}`);
+      expect(keys.length).toBe(new Set(keys).size);
+      expect(sent).toHaveLength(50 * 6);
+
+      // A sweep a minute later finds nothing left to do.
+      expect(await sweep(ET("11:01"))).toMatchObject({ created: 0, prompted: 0, escalated: 0 });
+      expect(sent).toHaveLength(50 * 6);
+    },
+  );
+});

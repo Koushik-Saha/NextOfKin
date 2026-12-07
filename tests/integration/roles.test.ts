@@ -3,11 +3,13 @@ import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import * as s from "@/db/schema";
+import { hashPhone } from "@/lib/auth/senior-keys";
+import { createSeniorSession, requireSenior, setSeniorCookie } from "@/lib/auth/session";
 import { createInvite } from "@/server/invites";
 import { createShareLink } from "@/server/share-links";
 import { jar } from "../support/cookie-jar";
 import { upload } from "../support/uploads";
-import { as, call, db, family, nobody, type Caller } from "./world";
+import { as, call, db, family, freshPhone, nobody, type Caller } from "./world";
 
 // Step 21, flow 3: who may call what, for every /api/v1 route. The list of routes is read from the
 // files themselves: a route (or a method) added without a line in MATRIX fails the first test.
@@ -312,6 +314,34 @@ describe("flow 3: the role matrix", () => {
     });
   });
 
+  it("Step 24: a text-code senior session (the other door) is turned away by every child route too", async () => {
+    const w = await world();
+    // A session exactly as a right code opens one: tied to the parent's own phone number.
+    const phone = freshPhone();
+    await db.update(s.parents).set({ phone }).where(eq(s.parents.id, w.f.id));
+    jar.clear();
+    await setSeniorCookie(
+      await createSeniorSession(db, {
+        membershipId: w.f.senior.id,
+        door: "otp",
+        doorHash: hashPhone(phone),
+      }),
+    );
+    const byCode: Caller = { cookies: { ...jar.values } };
+    expect(await requireSenior({ door: "otp" })).toMatchObject({ parentId: w.f.id, door: "otp" });
+    const wrong: string[] = [];
+    for (const { key, route, method, handler } of await exportedMethods()) {
+      // The child routes: those the link-door senior is refused by in the matrix.
+      if (MATRIX[key]?.senior !== 403) continue;
+      const params = w.paramsFor(route);
+      as(byCode);
+      const response = await call(handler, method, urlOf(route, params), params, {});
+      if (response.status !== 403) wrong.push(`${key}: got ${response.status}`);
+    }
+    jar.clear();
+    expect(wrong).toEqual([]);
+  });
+
   it("a senior cannot remove anyone, even by asking the members route directly (Q3)", async () => {
     const w = await world();
     const { DELETE } = await import("@/app/api/v1/members/[memberId]/route");
@@ -339,5 +369,78 @@ describe("flow 3: the role matrix", () => {
       },
     );
     expect(response.status).toBe(403);
+  });
+});
+
+/** Everything stored for one family, to prove a call left it exactly as it was. */
+async function snapshot(parentId: string, circleId: string) {
+  const byParent = [
+    s.medications,
+    s.allergies,
+    s.conditions,
+    s.doctors,
+    s.insurance,
+    s.emergencyContacts,
+    s.documents,
+    s.checkins,
+    s.removalRequests,
+    s.shareLinks,
+  ] as const;
+  const rows = [];
+  for (const t of byParent) {
+    rows.push(await db.select().from(t).where(eq(t.parentId, parentId)));
+  }
+  rows.push(await db.select().from(s.memberships).where(eq(s.memberships.circleId, circleId)));
+  return JSON.stringify(rows);
+}
+
+/** A body each row route accepts, so a refusal can only come from the ownership check. */
+const ROW_BODIES: Record<string, object> = {
+  "PATCH /api/v1/parents/[id]/medications/[medicationId]": { dose: "20 mg" },
+  "PATCH /api/v1/parents/[id]/allergies/[allergyId]": { reaction: "Hives" },
+  "PATCH /api/v1/parents/[id]/conditions/[conditionId]": { name: "Asthma" },
+  "PATCH /api/v1/parents/[id]/doctors/[doctorId]": { specialty: "Cardiology" },
+  "PATCH /api/v1/parents/[id]/insurance/[insuranceId]": { planName: "Medicaid" },
+  "PATCH /api/v1/parents/[id]/emergency-contacts/[contactId]": { name: "Ann" },
+  "PATCH /api/v1/parents/[id]/removal-requests/[requestId]": { decision: "dismiss" },
+  "POST /api/v1/parents/[id]/alerts/[checkinId]/resolve": { resolution: "false_alarm" },
+  "PATCH /api/v1/members/[memberId]": { role: "admin" },
+};
+
+describe("Step 24: one family's Admin never reaches another family's rows", () => {
+  /** Routes that name a row by its own id (not only the parent's). */
+  const ROW_ROUTES = FILES.map(({ route }) => route).filter((route) =>
+    [...route.matchAll(/\[(\w+)\]/g)].some(([, name]) => name !== "id" && name !== "token"),
+  );
+
+  it("finds the row routes", () => {
+    expect(ROW_ROUTES.length).toBeGreaterThanOrEqual(14);
+  });
+
+  describe.each(ROW_ROUTES)("%s", (route) => {
+    it("refuses the other family's row with our parent id, and changes nothing there", async () => {
+      const methods = (await exportedMethods()).filter((m) => m.route === route);
+      for (const { key, method, handler } of methods) {
+        const ours = await world();
+        const theirs = await world();
+        const body = ROW_BODIES[key] ?? {};
+        // Our own parent id (when the route has one), their row.
+        const foreign = { ...theirs.paramsFor(route), id: ours.f.id };
+        if (!route.includes("[id]")) delete (foreign as Record<string, string>).id;
+        const before = await snapshot(theirs.f.id, theirs.f.circleId);
+        as(ours.callers.admin);
+        const refused = await call(handler, method, urlOf(route, foreign), foreign, body);
+        expect([key, refused.status]).toSatisfy(
+          ([, status]: [string, number]) => status === 403 || status === 404,
+        );
+        expect(await snapshot(theirs.f.id, theirs.f.circleId), key).toBe(before);
+
+        // The same call on our own row works, so the body was fine and the row check refused it.
+        const own = ours.paramsFor(route);
+        const allowed = await call(handler, method, urlOf(route, own), own, body);
+        expect([key, allowed.status]).toSatisfy(([, status]: [string, number]) => status < 400);
+        jar.clear();
+      }
+    });
   });
 });
