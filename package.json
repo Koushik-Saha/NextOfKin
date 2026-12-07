@@ -13,8 +13,9 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:seed": "tsx src/db/seed.ts"
+    "db:migrate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/migrate.mjs",
+    "db:seed": "tsx src/db/seed.ts",
+    "build:seed": "esbuild src/db/seed.ts --bundle --platform=node --format=cjs --packages=external --log-level=warning --outfile=dist/seed.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1181.0",

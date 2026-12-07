@@ -1,0 +1,83 @@
+# Step 23: production parity on this computer. The same image Coolify runs, Postgres, and the same
+# variable names as production (docs/deploy-checklist.md). Every value below is a local
+# placeholder: no real database, inbox, phone or bucket can be reached. Never put real secrets here.
+# Values are written out on purpose (no ${...}): Compose would fill those from .env, which is not
+# a local database.
+#
+#   docker compose up --build        then   node scripts/preflight.mjs http://localhost:3000
+
+name: nextofkin
+
+x-app-env: &app-env
+  NODE_ENV: production
+  # database
+  DATABASE_URL: postgresql://nextofkin:nextofkin-local-only@db:5432/nextofkin
+  # The database is the "db" container, not localhost, so the migration guard needs this.
+  ALLOW_REMOTE_DB: "1"
+  # auth
+  APP_URL: http://localhost:3000
+  SESSION_SECRET: local-only-session-secret-0123456789abcdefghijkl
+  MAGIC_LINK_SECRET: local-only-magic-link-secret-0123456789abcdefgh
+  CRON_SECRET: local-only-cron-secret-0123456789abcdefghijklmnop
+  # Twilio (placeholders: texts fail quietly and are logged)
+  TWILIO_ACCOUNT_SID: AClocal
+  TWILIO_AUTH_TOKEN: local-only
+  TWILIO_FROM_NUMBER: "+12135550199"
+  # email (placeholders: sign-in emails fail quietly and are logged)
+  RESEND_API_KEY: re_local_only
+  EMAIL_FROM: NextOfKin <hello@example.com>
+  # storage
+  S3_BUCKET: nextofkin-local
+  S3_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: local-only
+  AWS_SECRET_ACCESS_KEY: local-only
+  # push
+  VAPID_PUBLIC_KEY: ""
+  VAPID_PRIVATE_KEY: ""
+  VAPID_SUBJECT: mailto:hello@example.com
+  # observability (empty = off)
+  SENTRY_DSN: ""
+  NEXT_PUBLIC_SENTRY_DSN: ""
+  UMAMI_WEBSITE_ID: ""
+  UMAMI_SCRIPT_URL: ""
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: nextofkin
+      POSTGRES_PASSWORD: nextofkin-local-only
+      POSTGRES_DB: nextofkin
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nextofkin -d nextofkin"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Coolify's pre-deployment command, as a one-off: the app starts only if this succeeds.
+  migrate:
+    image: nextofkin:local
+    build:
+      context: .
+      args:
+        S3_BUCKET: nextofkin-local
+        S3_REGION: us-east-1
+    command: ["npm", "run", "db:migrate"]
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    image: nextofkin:local
+    ports:
+      - "3000:3000"
+    environment: *app-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  db:

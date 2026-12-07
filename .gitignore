@@ -4,6 +4,7 @@
 # builds and generated files
 /.next/
 /out/
+/dist/
 next-env.d.ts
 *.tsbuildinfo
 

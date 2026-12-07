@@ -1,0 +1,27 @@
+# Nothing secret or local goes into the image: no env files, no private docs or design files.
+.env
+.env.*
+!.env.example
+.git
+.github
+.claude
+docs
+/*.pdf
+/*.penpot
+/nextofkin-*.md
+node_modules
+.next
+out
+dist
+coverage
+test-results
+playwright-report
+tests
+playwright.config.ts
+vitest.config.mts
+*.tsbuildinfo
+*.log
+.DS_Store
+Dockerfile
+docker-compose.yml
+.dockerignore

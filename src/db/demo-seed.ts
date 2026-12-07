@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, or } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
@@ -64,8 +64,20 @@ export function assertSeedAllowed(env: Env = process.env) {
 /** Wipes the demo family (and nothing else) and seeds it again, as of `now`. */
 export async function seedDemo(
   db: Db,
-  { now = new Date(), appUrl }: { now?: Date; appUrl: string },
+  {
+    now = new Date(),
+    appUrl,
+    sarahEmail = DEMO.sarahEmail,
+    davidEmail = DEMO.davidEmail,
+  }: {
+    now?: Date;
+    appUrl: string;
+    /** On staging, addresses that can really receive the sign-in emails (never saved in code). */
+    sarahEmail?: string;
+    davidEmail?: string;
+  },
 ): Promise<SeedResult> {
+  const emails = [...new Set([DEMO.sarahEmail, DEMO.davidEmail, sarahEmail, davidEmail])];
   const s = schema;
   const at = (ms: number) => new Date(now.getTime() + ms);
   const today = zonedDate(now, DEMO.zone);
@@ -78,14 +90,16 @@ export async function seedDemo(
   await db.transaction(async (tx) => {
     // The demo family only: its parent (everything under it goes with it) and its two accounts.
     await tx.delete(s.parents).where(eq(s.parents.id, DEMO.parentId));
-    await tx.delete(s.users).where(inArray(s.users.email, [DEMO.sarahEmail, DEMO.davidEmail]));
+    // The demo accounts, by id and by any address they used (an account already using one of the
+    // given addresses is replaced too: emails are unique).
     await tx
-      .delete(s.magicLinkTokens)
-      .where(inArray(s.magicLinkTokens.email, [DEMO.sarahEmail, DEMO.davidEmail]));
+      .delete(s.users)
+      .where(or(inArray(s.users.id, [DEMO.sarahId, DEMO.davidId]), inArray(s.users.email, emails)));
+    await tx.delete(s.magicLinkTokens).where(inArray(s.magicLinkTokens.email, emails));
 
     await tx.insert(s.users).values([
-      { id: DEMO.sarahId, email: DEMO.sarahEmail, displayName: "Sarah", phone: PHONE.sarah },
-      { id: DEMO.davidId, email: DEMO.davidEmail, displayName: "David", phone: PHONE.david },
+      { id: DEMO.sarahId, email: sarahEmail, displayName: "Sarah", phone: PHONE.sarah },
+      { id: DEMO.davidId, email: davidEmail, displayName: "David", phone: PHONE.david },
     ]);
     await tx.insert(s.parents).values({
       id: DEMO.parentId,
@@ -208,7 +222,7 @@ export async function seedDemo(
           name: "Sarah Ellis",
           relationship: "daughter",
           phone: PHONE.sarah,
-          email: DEMO.sarahEmail,
+          email: sarahEmail,
           callOrder: 1,
           notifyOnMiss: true,
         },
@@ -217,7 +231,7 @@ export async function seedDemo(
           name: "David Ellis",
           relationship: "son",
           phone: PHONE.david,
-          email: DEMO.davidEmail,
+          email: davidEmail,
           callOrder: 2,
         },
         {
@@ -353,8 +367,8 @@ export async function seedDemo(
 
   return {
     parentId: DEMO.parentId,
-    sarahEmail: DEMO.sarahEmail,
-    davidEmail: DEMO.davidEmail,
+    sarahEmail,
+    davidEmail,
     seniorUrl: new URL(`/senior/t/${seniorLink.token}`, appUrl).toString(),
     shareUrl: new URL(`/share/${shareToken}`, appUrl).toString(),
   };
@@ -368,6 +382,8 @@ export async function runSeed(env: Env = process.env, print = console.log) {
   try {
     const seeded = await seedDemo(drizzle(pool, { schema }), {
       appUrl: env.APP_URL || "http://localhost:3000",
+      sarahEmail: env.SEED_SARAH_EMAIL || undefined,
+      davidEmail: env.SEED_DAVID_EMAIL || undefined,
     });
     print(
       [

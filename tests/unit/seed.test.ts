@@ -178,4 +178,32 @@ describe("the demo seed", () => {
     ).map((c) => c.email);
     for (const email of emails) expect(email).toMatch(/@example\.com$/);
   });
+  it("on staging, takes real addresses for Sarah and David, and a reseed still replaces them", async () => {
+    const env = {
+      SEED_DEMO: "true",
+      DATABASE_URL: process.env.DATABASE_URL,
+      APP_URL: APP,
+      SEED_SARAH_EMAIL: "owner+sarah@example.org",
+      SEED_DAVID_EMAIL: "owner+david@example.org",
+    };
+    const lines: string[] = [];
+    const seeded = await runSeed(env, (text) => lines.push(text));
+    expect([seeded.sarahEmail, seeded.davidEmail]).toEqual([
+      "owner+sarah@example.org",
+      "owner+david@example.org",
+    ]);
+    expect(lines.join("\n")).toContain("owner+sarah@example.org");
+    const [sarah] = await db.select().from(s.users).where(eq(s.users.id, DEMO.sarahId));
+    expect(sarah.email).toBe("owner+sarah@example.org");
+
+    // Back to the defaults: the same two accounts, by id, nothing left over.
+    await runSeed({ ...env, SEED_SARAH_EMAIL: "", SEED_DAVID_EMAIL: "" }, () => {});
+    const left = await db
+      .select()
+      .from(s.users)
+      .where(eq(s.users.email, "owner+sarah@example.org"));
+    expect(left).toEqual([]);
+    const [back] = await db.select().from(s.users).where(eq(s.users.id, DEMO.sarahId));
+    expect(back.email).toBe(DEMO.sarahEmail);
+  });
 });
