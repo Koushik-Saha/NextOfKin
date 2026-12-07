@@ -133,6 +133,8 @@ test("a browser error on a shared card (S05) reaches Sentry without the link's t
   const stranger = await page.context().browser()!.newPage();
   await stranger.goto(`/share/${share}`);
   await expect(stranger.getByText("Penicillin")).toBeVisible();
+  // Step 24: Sentry starts once the page has loaded (src/instrumentation-client.ts).
+  await stranger.waitForFunction(() => "__SENTRY__" in window);
   // A short marker, kept by the scrubber, finds this test's error among the others.
   const marker = randomBytes(4).toString("hex");
   await stranger.evaluate((marker) => {
@@ -149,6 +151,27 @@ test("a browser error on a shared card (S05) reaches Sentry without the link's t
   expect(event.request?.url).toBe(`http://localhost:${PORT}/share/[token]`);
   expect(event).not.toHaveProperty("user");
   for (const secret of [...PRIVATE, share, id]) expect(raw, secret).not.toContain(secret);
+  await stranger.close();
+});
+
+test("Step 24: Sentry's code is fetched only after the card has loaded, never before", async ({
+  page,
+}) => {
+  const { share } = await family(await signIn(page));
+  const stranger = await page.context().browser()!.newPage();
+  const scripts: { url: string; sentry: boolean; afterLoad: boolean }[] = [];
+  let loaded = false;
+  stranger.on("load", () => (loaded = true));
+  stranger.on("response", async (response) => {
+    if (!/\.js(\?|$)/.test(response.url())) return;
+    const afterLoad = loaded;
+    const body = await response.text().catch(() => "");
+    scripts.push({ url: response.url(), sentry: body.includes("__SENTRY__"), afterLoad });
+  });
+  await stranger.goto(`/share/${share}`, { waitUntil: "load" });
+  await stranger.waitForFunction(() => "__SENTRY__" in window);
+  expect(scripts.filter((s) => s.sentry && !s.afterLoad).map((s) => s.url)).toEqual([]);
+  expect(scripts.some((s) => s.sentry && s.afterLoad)).toBe(true);
   await stranger.close();
 });
 
