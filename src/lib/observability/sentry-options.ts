@@ -14,7 +14,9 @@ export function sentryOptions(dsn: string | undefined) {
     maxBreadcrumbs: 30,
     beforeBreadcrumb: scrubBreadcrumb,
     beforeSend: scrubEvent,
-    // Tracing is off; if a transaction is ever made, it does not leave.
+    // Tracing is off; if a transaction is ever made, it does not leave. "static" keeps that
+    // callback in force: the SDK's default ("stream") ignores it and adds a span uploader.
+    traceLifecycle: "static" as const,
     beforeSendTransaction: () => null,
   };
 }

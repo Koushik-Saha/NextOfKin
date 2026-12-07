@@ -159,19 +159,25 @@ test("Step 24: Sentry's code is fetched only after the card has loaded, never be
 }) => {
   const { share } = await family(await signIn(page));
   const stranger = await page.context().browser()!.newPage();
-  const scripts: { url: string; sentry: boolean; afterLoad: boolean }[] = [];
+  // Each script, read in full, with whether it arrived before or after the page's load event.
+  const scripts: Promise<{ url: string; sentry: boolean; afterLoad: boolean }>[] = [];
   let loaded = false;
   stranger.on("load", () => (loaded = true));
-  stranger.on("response", async (response) => {
+  stranger.on("response", (response) => {
     if (!/\.js(\?|$)/.test(response.url())) return;
     const afterLoad = loaded;
-    const body = await response.text().catch(() => "");
-    scripts.push({ url: response.url(), sentry: body.includes("__SENTRY__"), afterLoad });
+    scripts.push(
+      response
+        .text()
+        .catch(() => "")
+        .then((body) => ({ url: response.url(), sentry: body.includes("__SENTRY__"), afterLoad })),
+    );
   });
   await stranger.goto(`/share/${share}`, { waitUntil: "load" });
   await stranger.waitForFunction(() => "__SENTRY__" in window);
-  expect(scripts.filter((s) => s.sentry && !s.afterLoad).map((s) => s.url)).toEqual([]);
-  expect(scripts.some((s) => s.sentry && s.afterLoad)).toBe(true);
+  const all = await Promise.all(scripts);
+  expect(all.filter((s) => s.sentry && !s.afterLoad).map((s) => s.url)).toEqual([]);
+  expect(all.some((s) => s.sentry && s.afterLoad)).toBe(true);
   await stranger.close();
 });
 

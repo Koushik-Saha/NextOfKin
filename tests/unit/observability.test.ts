@@ -220,6 +220,8 @@ describe("Sentry's beforeSend", () => {
     expect(on.beforeSend).toBe(scrubEvent);
     expect(on.beforeBreadcrumb).toBe(scrubBreadcrumb);
     expect(on.beforeSendTransaction()).toBeNull();
+    // Step 24: so the SDK honours beforeSendTransaction instead of streaming spans past it.
+    expect(on.traceLifecycle).toBe("static");
     expect(on).not.toHaveProperty("tracesSampleRate");
   });
 });
