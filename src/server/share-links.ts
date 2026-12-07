@@ -1,9 +1,10 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { and, desc, eq, gt, isNull, max } from "drizzle-orm";
 import { auditLog, parents, shareLinks, users } from "@/db/schema";
 import { track } from "@/lib/analytics";
 import { writeAudit } from "@/lib/audit";
 import type { CurrentUser } from "@/lib/auth/session";
+import { hashShareToken } from "@/lib/auth/share-keys";
 import { getDb } from "@/lib/db";
 import { getEmergencyCard } from "./emergency-card";
 
@@ -14,8 +15,7 @@ import { getEmergencyCard } from "./emergency-card";
 export const SHARE_DAYS = 30;
 const DAY = 86_400_000;
 
-export const hashShareToken = (token: string) =>
-  createHash("sha256").update(`share:${token}`).digest("base64url");
+export { hashShareToken };
 
 const appUrl = () => {
   const url = process.env.APP_URL;
