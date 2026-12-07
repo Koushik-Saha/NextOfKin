@@ -6,6 +6,8 @@ const baseURL = `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  // Compiles every page and route once, one at a time, before the tests start (see warm-up.ts).
+  globalSetup: "./tests/e2e/warm-up.ts",
   forbidOnly: Boolean(process.env.CI),
   // The dev server compiles each page the first time it is opened, which can take several seconds.
   expect: { timeout: 15_000 },
@@ -20,6 +22,11 @@ export default defineConfig({
     // Set PLAYWRIGHT_CHANNEL=chrome to use installed Chrome instead of a downloaded browser.
     channel: process.env.PLAYWRIGHT_CHANNEL,
   },
+  // Step 21: the golden path moves the server's clock, so it runs alone, after everything else.
+  projects: [
+    { name: "main", testIgnore: /golden-path\.spec\.ts$/ },
+    { name: "golden-path", testMatch: /golden-path\.spec\.ts$/, dependencies: ["main"] },
+  ],
   webServer: {
     command: "npx tsx tests/e2e/server.ts",
     url: baseURL,

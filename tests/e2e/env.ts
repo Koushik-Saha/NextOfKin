@@ -15,3 +15,8 @@ export const CRON_SECRET = "e2e-only-cron-secret-0123456789abcdefghijklmnop";
 export const OUTSIDE_PORT = 3101;
 export const SENTRY_INBOX = path.join(tmpdir(), "nextofkin-e2e-sentry");
 export const UMAMI_INBOX = path.join(tmpdir(), "nextofkin-e2e-umami");
+/**
+ * Step 21: the server's clock offset in ms (tests/e2e/fake-clock.cjs). Only the golden path moves
+ * it, and it runs alone, after every other spec.
+ */
+export const CLOCK_FILE = path.join(tmpdir(), "nextofkin-e2e-clock");

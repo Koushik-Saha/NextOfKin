@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { startScratchDb } from "../support/scratch-db";
 import {
+  CLOCK_FILE,
   CRON_SECRET,
   DB_FILE,
   OUTBOX,
@@ -21,6 +22,7 @@ import { startOutside } from "./outside";
 async function main() {
   for (const folder of [OUTBOX, SMS_OUTBOX, SENTRY_INBOX, UMAMI_INBOX])
     rmSync(folder, { recursive: true, force: true });
+  rmSync(CLOCK_FILE, { force: true });
   const outside = startOutside();
   const sentryDsn = `http://e2e@127.0.0.1:${OUTSIDE_PORT}/1`;
   const db = await startScratchDb();
@@ -53,6 +55,14 @@ async function main() {
       SENTRY_AUTH_TOKEN: "",
       UMAMI_SCRIPT_URL: `http://127.0.0.1:${OUTSIDE_PORT}/umami/script.js`,
       UMAMI_WEBSITE_ID: "e2e-site",
+      // Step 21: a clock the golden path can move (real time until it does).
+      NODE_OPTIONS: [
+        process.env.NODE_OPTIONS,
+        `--require=${path.resolve("tests/e2e/fake-clock.cjs")}`,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      NOK_CLOCK_FILE: CLOCK_FILE,
     },
   });
   let stopping = false;
@@ -63,6 +73,7 @@ async function main() {
     outside.close();
     await db.stop();
     rmSync(DB_FILE, { force: true });
+    rmSync(CLOCK_FILE, { force: true });
     rmSync(files, { recursive: true, force: true });
     process.exit(code);
   };
