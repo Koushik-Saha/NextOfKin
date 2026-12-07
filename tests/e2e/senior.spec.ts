@@ -521,8 +521,15 @@ test("ask to remove someone: the family is told, an Admin removes them, the page
   expect(await phone.locator("main").innerText()).not.toMatch(/admin|viewer|revoke/i);
 
   // Nothing is sent until Margaret says so in the dialog: Cancel leaves no request behind.
-  await phone.getByRole("button", { name: "Ask to remove Tom" }).click();
   const dialog = phone.getByRole("dialog");
+  // Keep tapping until the page is ready to listen: a busy dev server can still be loading its
+  // script, and a tap before then does nothing (the dialog never opens).
+  await expect(async () => {
+    if (!(await dialog.isVisible())) {
+      await phone.getByRole("button", { name: "Ask to remove Tom" }).click();
+    }
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await phone.waitForTimeout(1000);
