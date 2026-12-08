@@ -495,6 +495,7 @@ describe("S13 settings", () => {
       expect.objectContaining({
         to: user.email,
         subject: "[TEST] No check-in from Margaret today",
+        html: expect.stringContaining(">Test only</span>"),
       }),
     );
     expect(sendSms).toHaveBeenCalledTimes(1);

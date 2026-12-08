@@ -1,6 +1,5 @@
 import type { Email } from "./index";
-
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+import { renderEmail } from "./layout";
 
 /** S14's emailed export: a signed, expiring link, never the data itself. */
 export function exportReadyEmail({
@@ -24,6 +23,13 @@ export function exportReadyEmail({
     to,
     subject: `Your NextOfKin export for ${name}`,
     text: `${lines[0]}\n\nDownload it:\n${link}\n\n${lines[1]}\n\n${lines[2]}\n`,
-    html: `<p>${escapeHtml(lines[0])}</p><p><a href="${escapeHtml(link)}">Download the export</a></p><p>${escapeHtml(lines[1])}</p><p>${escapeHtml(lines[2])}</p>`,
+    html: renderEmail({
+      preview: lines[0],
+      label: { text: "Export ready", tone: "info" },
+      heading: `Your export for ${name}`,
+      paragraphs: [lines[0]],
+      action: { text: "Download the export", url: link },
+      notes: [lines[1], lines[2]],
+    }),
   };
 }

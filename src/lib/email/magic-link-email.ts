@@ -1,6 +1,5 @@
 import type { Email } from "./index";
-
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+import { renderEmail } from "./layout";
 
 export function magicLinkEmail(to: string, link: string, minutes: number): Email {
   const expiry = `The link works for ${minutes} minutes, once.`;
@@ -9,6 +8,12 @@ export function magicLinkEmail(to: string, link: string, minutes: number): Email
     to,
     subject: "Your NextOfKin sign-in link",
     text: `Sign in to NextOfKin:\n\n${link}\n\n${expiry}\n\n${ignore}\n`,
-    html: `<p><a href="${escapeHtml(link)}">Sign in to NextOfKin</a></p><p>${expiry}</p><p>${ignore}</p>`,
+    html: renderEmail({
+      preview: expiry,
+      heading: "Sign in to NextOfKin",
+      paragraphs: ["Tap the button to sign in. No password needed."],
+      action: { text: "Sign in to NextOfKin", url: link },
+      notes: [expiry, ignore],
+    }),
   };
 }

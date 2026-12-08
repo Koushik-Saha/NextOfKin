@@ -141,6 +141,7 @@ describe("the senior asks, an Admin acts (decision Q3)", () => {
     expect(sendEmail.mock.calls[0][0]).toMatchObject({
       to: f.tom.user.email,
       subject: "Margaret asked to remove Tom",
+      html: expect.stringContaining(">Open the family circle</a>"),
     });
     page = (await whoCanSee(f.id))!;
     expect(page.people.find((p) => p.name === "Tom")?.askedOn).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/);

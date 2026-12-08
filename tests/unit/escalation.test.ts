@@ -219,6 +219,17 @@ describe("when the family is told", () => {
     expect(theirs(f).find((m) => m.channel === "push")!.text).toBe(
       `No check-in from Margaret today | ${facts}`,
     );
+    // The emails: the status named in words; the button to the alert for family only.
+    const html = (to: string | null) =>
+      (sendEmail.mock.calls as unknown as [{ to: string; html: string }][]).find(
+        ([email]) => email.to === to,
+      )![0].html;
+    for (const to of [f.sarah.user.email, f.ana.email]) {
+      expect(html(to)).toContain(">Missed check-in</span>");
+      expect(html(to)).toContain(facts);
+    }
+    expect(html(f.sarah.user.email)).toContain(">Open the alert</a>");
+    expect(html(f.ana.email)).not.toContain("<a ");
   });
 
   it("with miss alerts off, the day is still marked missed but nobody is sent anything", async () => {

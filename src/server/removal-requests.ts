@@ -11,6 +11,7 @@ import {
 import type { SeniorSession } from "@/lib/auth/session";
 import { getDb, type DbOrTx } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
+import { renderEmail } from "@/lib/email/layout";
 import { sendPush } from "@/lib/push";
 import { zonedDate } from "./zoned-time";
 
@@ -216,7 +217,13 @@ async function tellAdmins(parentId: string, adminIds: string[], first: string, t
       to: admin.email,
       subject: title,
       text: `${body}\n\n${url}`,
-      html: `<p>${body.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)}</p><p><a href="${url}">Open the family circle</a></p>`,
+      html: renderEmail({
+        preview: body,
+        label: { text: "Request", tone: "info" },
+        heading: title,
+        paragraphs: [body],
+        action: { text: "Open the family circle", url },
+      }),
     }).catch(() => undefined);
   }
 }

@@ -15,6 +15,7 @@ import { takeRateLimit } from "@/lib/auth/rate-limit";
 import type { CurrentUser } from "@/lib/auth/session";
 import { getDb, type DbOrTx } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
+import { renderEmail, type EmailTone } from "@/lib/email/layout";
 import { sendPush } from "@/lib/push";
 import { sendSms } from "@/lib/twilio";
 import { alertRoutes, type Route } from "./checkin-settings";
@@ -111,10 +112,24 @@ export function messageFor(
   }
   const url = new URL(alertPath(facts.parentId, facts.checkinId), appUrl()).toString();
   const text = options.forMember ? `${body} ${url}` : body;
-  return { title, body, text, url };
+  const label: { text: string; tone: EmailTone } = options.test
+    ? { text: "Test only", tone: "warning" }
+    : kind === "miss"
+      ? { text: "Missed check-in", tone: "alert" }
+      : { text: kind === "resolution" ? "Resolved" : "All clear", tone: "success" };
+  return { title, body, text, url, label };
 }
 
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** The email form of an alert; the button to S15 only for people with an account. */
+function alertEmailHtml(message: ReturnType<typeof messageFor>, withLink: boolean) {
+  return renderEmail({
+    preview: message.body,
+    label: message.label,
+    heading: message.title,
+    paragraphs: [message.body],
+    action: withLink ? { text: "Open the alert", url: message.url } : undefined,
+  });
+}
 
 /** Writes the queued rows for these recipients; one per person, channel and kind, ever. */
 async function enqueue(
@@ -243,9 +258,7 @@ async function sendTo(
       to: to.email,
       subject: message.title,
       text: message.text,
-      html: `<p>${escapeHtml(message.body)}</p>${
-        to.forMember ? `<p><a href="${escapeHtml(message.url)}">Open the alert</a></p>` : ""
-      }`,
+      html: alertEmailHtml(message, to.forMember),
     });
   } else {
     if (to.devices.length === 0) throw new Error("no device has alerts turned on");
@@ -542,7 +555,7 @@ export async function sendTestCascade(parentId: string, actor: CurrentUser) {
     to: to.email,
     subject: message.title,
     text: message.body,
-    html: `<p>${escapeHtml(message.body)}</p>`,
+    html: alertEmailHtml(message, false),
   });
   sent.email = true;
   return sent;
